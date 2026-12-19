@@ -207,6 +207,8 @@
       b.addEventListener('click', (ev) => { ev.stopPropagation(); act(it.k, tid); });
       menu.appendChild(b);
     });
+    const vol = window.TdtRoom110?.menuRows?.(tid); // 1.10.0: volume della persona e della sua presentazione
+    if (vol) menu.appendChild(vol);
   }
 
   function place() {

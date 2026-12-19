@@ -1,7 +1,10 @@
 'use strict';
 const connlog = require('./connlog');
 
-const uuidv4 = () => require('crypto').randomUUID(); // ex-uuid: ora nativo Node
+const crypto = require('crypto');
+const uuidv4 = () => crypto.randomUUID(); // ex-uuid: ora nativo Node
+const BOOT_AT = Date.now(); // 1.10.0: avvio del server (biglietti firmati, vedi issueTicket)
+const _ticketSig = (roomId, body) => crypto.createHmac('sha256', require('./config').server.secret).update('tkt|' + roomId + '|' + body).digest('base64url').slice(0, 22);
 
 class Peer {
   constructor(socketId, displayName) {
@@ -125,15 +128,30 @@ class Room {
   }
 
   // ─── Biglietti ospiti (1.5.1) ───────────────────────────────────────────────
+  // 1.10.0: il biglietto è firmato (casuale + minuto di emissione + firma col
+  // SERVER_SECRET): dopo un riavvio del server, quando i biglietti in memoria
+  // non ci sono più, chi era già entrato rientra lo stesso senza sala d'attesa.
   issueTicket(displayName) {
-    const t = require('crypto').randomBytes(18).toString('base64url');
+    const body = crypto.randomBytes(12).toString('base64url') + Math.floor(Date.now() / 60000).toString(36).padStart(6, '0');
+    const t = body + _ticketSig(this.id, body); // 16 + 6 + 22 = 44 caratteri [A-Za-z0-9_-]
     this.tickets.set(t, displayName);
     // tetto di sicurezza: i più vecchi escono per primi (Map = ordine di inserimento)
     while (this.tickets.size > 500) this.tickets.delete(this.tickets.keys().next().value);
     return t;
   }
-  hasTicket(t) { return typeof t === 'string' && t.length > 0 && this.tickets.has(t); }
-  revokeTicket(t) { if (t) this.tickets.delete(t); }
+  hasTicket(t) {
+    if (typeof t !== 'string' || !t) return false;
+    if (this.tickets.has(t)) return true;
+    // firmato ma non in memoria: vale solo nei primi 15 minuti dopo un riavvio e
+    // solo se è stato emesso prima del riavvio (al massimo 24 ore prima)
+    if (t.length !== 44 || this.revoked?.has(t) || Date.now() - BOOT_AT > 15 * 60000) return false;
+    const body = t.slice(0, 22), ts = parseInt(body.slice(16), 36) * 60000;
+    if (!(ts <= BOOT_AT && BOOT_AT - ts < 24 * 3600000)) return false;
+    if (!crypto.timingSafeEqual(Buffer.from(t.slice(22)), Buffer.from(_ticketSig(this.id, body)))) return false;
+    this.tickets.set(t, '');
+    return true;
+  }
+  revokeTicket(t) { if (t) { this.tickets.delete(t); (this.revoked || (this.revoked = new Set())).add(t); } }
   removeFromLobby(socketId) {
     this.lobby.delete(socketId);
   }
@@ -606,13 +624,18 @@ class Room {
   }
 
   // ─── Sondaggi ────────────────────────────────────────────────────────────────
-  createPoll({ question, options, anonymous }, creator) {
+  // 1.10.0: quiz = sondaggio con la risposta giusta (correct). Finché non si
+  // rivela, gli ospiti vedono solo la propria scelta (niente conteggi da
+  // copiare) e la risposta giusta la conosce solo il server e gli organizzatori.
+  createPoll({ question, options, anonymous, quiz, correct }, creator) {
     const poll = {
-      id: require('crypto').randomBytes(5).toString('hex'),
+      id: crypto.randomBytes(5).toString('hex'),
       question, options: options.map((text, i) => ({ id: String(i), text })),
-      anonymous: !!anonymous, open: true,
+      anonymous: quiz ? false : !!anonymous, open: true,
+      quiz: !!quiz, correct: quiz ? String(correct) : null, revealed: false,
       votes: new Map(),                      // peerId → optionId
       voterNames: new Map(),                 // peerId → nome (per i sondaggi non anonimi)
+      voteTimes: new Map(),                  // chiave → ms dall'apertura all'ultima risposta (quiz)
       createdBy: creator.id, createdByName: creator.displayName, createdAt: Date.now(), closedAt: null,
     };
     this.polls.push(poll);
@@ -635,9 +658,29 @@ class Room {
     const k = this.voterKey(peerId);
     p.votes.set(k, optionId);
     p.voterNames.set(k, name);
+    p.voteTimes.set(k, Date.now() - p.createdAt);
     return p;
   }
-  closePoll(id) { const p = this.getPoll(id); if (!p) return null; p.open = false; p.closedAt = Date.now(); return p; }
+  closePoll(id) { const p = this.getPoll(id); if (!p) return null; p.open = false; p.closedAt = p.closedAt || Date.now(); return p; }
+  revealPoll(id) { const p = this.getPoll(id); if (!p || !p.quiz) return null; this.closePoll(id); p.revealed = true; return p; }
+  /** Classifica dei quiz già rivelati: un punto per risposta giusta, a pari punti vince chi è stato più veloce. */
+  quizBoard() {
+    const rows = new Map();
+    let quizzes = 0;
+    for (const p of this.polls) {
+      if (!p.quiz || !p.revealed) continue;
+      quizzes++;
+      for (const [k, oid] of p.votes) {
+        const r = rows.get(k) || { name: p.voterNames.get(k) || 'Partecipante', points: 0, answered: 0, ms: 0 };
+        r.name = p.voterNames.get(k) || r.name;
+        r.answered++;
+        if (oid === p.correct) { r.points++; r.ms += p.voteTimes.get(k) || 0; }
+        rows.set(k, r);
+      }
+    }
+    const list = [...rows.values()].sort((a, b) => b.points - a.points || a.ms - b.ms || a.name.localeCompare(b.name)).slice(0, 50);
+    return { quizzes, rows: list.map(r => ({ name: r.name, points: r.points, answered: r.answered, sec: Math.round(r.ms / 100) / 10 })) };
+  }
   deletePoll(id) { const i = this.polls.findIndex(p => p.id === id); if (i < 0) return false; this.polls.splice(i, 1); return true; }
   /** Vista pubblica: conteggi e (se non anonimo) chi ha votato cosa; il voto
    *  del richiedente è sempre incluso come myVote. */
@@ -648,12 +691,21 @@ class Room {
       if (counts[oid] != null) counts[oid]++;
       if (!p.anonymous && voters[oid]) voters[oid].push(p.voterNames.get(pid) || 'Partecipante');
     }
-    return {
+    const viewer = forPeerId ? this.peers.get(forPeerId) : null;
+    const hidden = p.quiz && !p.revealed && !(viewer && !viewer.isGuest); // quiz in corso visto da un ospite
+    const view = {
       id: p.id, question: p.question, options: p.options, anonymous: p.anonymous, open: p.open,
-      counts, total: p.votes.size, voters: p.anonymous ? null : voters,
+      counts: hidden ? null : counts, total: p.votes.size, voters: (p.anonymous || hidden) ? null : voters,
       createdBy: p.createdBy, createdByName: p.createdByName, createdAt: p.createdAt, closedAt: p.closedAt,
       myVote: forPeerId ? (p.votes.get(this.voterKey(forPeerId)) ?? null) : null,
     };
+    if (p.quiz) {
+      view.quiz = true; view.revealed = p.revealed;
+      if (!hidden) view.correct = p.correct;
+      // dopo la rivelazione: chi ha risposto cosa e in quanti secondi (per il CSV)
+      if (p.revealed) view.answers = [...p.votes].map(([k, oid]) => ({ name: p.voterNames.get(k) || 'Partecipante', opt: oid, sec: Math.round((p.voteTimes.get(k) || 0) / 100) / 10 }));
+    }
+    return view;
   }
   pollsSnapshot(forPeerId) { return this.polls.map(p => this.pollView(p, forPeerId)); }
 

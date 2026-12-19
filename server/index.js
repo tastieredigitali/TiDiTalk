@@ -28,6 +28,11 @@ const pinall = require('./pinall'); // 1.8.3: menu ⋮ sul riquadro (fissa per t
 const hands = require('./hands');         // 1.8.0: mani alzate in coda
 const reactions = require('./reactions'); // 1.8.0: reazioni in barra (emoji con tonalità)
 const chat = require('./chat');           // 1.8.2: chat con fissati, reazioni, risposte, «sta scrivendo»
+const roompass = require('./roompass');   // 1.10.0: password della stanza
+const roomfiles = require('./roomfiles'); // 1.10.0: file nella chat
+const mediashare = require('./mediashare'); // 1.10.0: video di YouTube visto insieme
+const callstats = require('./callstats'); // 1.10.0: statistiche di qualità delle chiamate
+const gifs = require('./gifs');           // 1.10.0: GIF (emoji animate in locale)
 const bcrypt = require('bcryptjs');
 
 // ⭐ Safety net: log invece di crashare il processo su errori asincroni inattesi.
@@ -482,7 +487,7 @@ app.delete('/api/rooms/recent/:id', authMiddleware, (req, res) => {
 
 // ── Meetings API ──────────────────────────────────────────────────────────────
 app.get('/api/meetings', authMiddleware, (req, res) => {
-  res.json(db.getMeetings());
+  res.json(db.getMeetings().map(m => ({ ...m, password: db.getRoomPassword(m.room_id) || '' }))); // 1.10.0
 });
 
 // Email invitati usate in precedenza (distinte, ordinate per frequenza)
@@ -515,6 +520,8 @@ app.post('/api/meetings', authMiddleware, async (req, res) => {
     // ⭐ FIX R11: invitati validati (prima qualsiasi stringa finiva a nodemailer)
     const invitees = _cleanInvitees(req.body.invitees);
     const duration_min = Math.max(5, Math.min(1440, parseInt(req.body.duration_min, 10) || 60));
+    const password = roompass.clean(req.body.password); // 1.10.0: password della stanza (facoltativa)
+    if (password === null) return res.status(400).json({ error: `La password deve avere da ${roompass.MIN} a ${roompass.MAX} caratteri` });
 
     const roomId = uuidv4().split('-')[0].toUpperCase();
     const meetId = uuidv4();
@@ -539,6 +546,7 @@ app.post('/api/meetings', authMiddleware, async (req, res) => {
       duration_min, invitees, notes,
       guest_token: sharedGuestToken,   // ⭐ persistito una volta sola
     });
+    if (password) { db.setRoomPassword(roomId, password, payload.username); meeting.password = password; }
 
     // ⭐ FIX BUG B v3 — regola definitiva: TUTTI gli invitati sono GUEST.
     // Nessuna euristica su username/dominio: chiunque venga inserito tra gli
@@ -578,14 +586,16 @@ app.delete('/api/meetings/:id', authMiddleware, (req, res) => {
   const id = req.params.id;
   // Utente autenticato = admin, può eliminare qualsiasi meeting
   // Leggo created_by dal record per passare il filtro della prepared statement
-  let createdBy = 'external';
+  let createdBy = 'external', roomOf = '';
   try {
     if (typeof db.getMeeting === 'function') {
       const m = db.getMeeting(id);
       if (m && m.created_by) createdBy = m.created_by;
+      if (m) roomOf = m.room_id;
     }
   } catch (e) { }
   const deleted = db.deleteMeeting(id, createdBy);
+  if (deleted && roomOf && !db.getMeetingByRoomId(roomOf)) db.setRoomPassword(roomOf, ''); // 1.10.0
   deleted ? res.json({ deleted: true }) : res.status(404).json({ error: 'Meeting non trovato' });
 });
 
@@ -596,13 +606,17 @@ app.put('/api/meetings/:id', authMiddleware, async (req, res) => {
   // come la DELETE: l'utente loggato può modificare qualsiasi riunione
   let createdBy = req.user.username;
   try { const m = db.getMeeting(req.params.id); if (m && m.created_by) createdBy = m.created_by; } catch (_) { }
+  // 1.10.0: password della stanza (campo assente = resta com'è; vuoto = tolta)
+  const password = req.body.password === undefined ? undefined : roompass.clean(req.body.password);
+  if (password === null) return res.status(400).json({ error: `La password deve avere da ${roompass.MIN} a ${roompass.MAX} caratteri` });
   const updated = db.updateMeeting({
     id: req.params.id, created_by: createdBy,
     title, scheduled_at: Math.floor(ts / 1000),
     duration_min: Math.max(5, Math.min(1440, parseInt(req.body.duration_min, 10) || 60)),
     invitees: _cleanInvitees(req.body.invitees), notes,
   });
-  updated ? res.json(updated) : res.status(404).json({ error: 'Meeting non trovato' });
+  if (updated && password !== undefined) db.setRoomPassword(updated.room_id, password, req.user.username);
+  updated ? res.json({ ...updated, password: db.getRoomPassword(updated.room_id) || '' }) : res.status(404).json({ error: 'Meeting non trovato' });
 });
 
 // ── Settings ─────────────────────────────────────────────────────────────────
@@ -811,6 +825,9 @@ if (sslKey && sslCert && fs.existsSync(sslKey) && fs.existsSync(sslCert)) {
   server = http.createServer(app);
   console.log('[Meet] HTTP (usa reverse proxy HTTPS)');
 }
+// 1.10.0: file in chat fino a 1 GB (e oltre, dal .env) → niente tetto di 5 minuti a richiesta (Node lo mette di serie);
+// il caricamento fermo si chiude da sé (roomfiles.js), le intestazioni hanno ancora il loro limite
+server.requestTimeout = 0;
 
 const io = new Server(server, {
   cors: {
@@ -831,6 +848,8 @@ const workers = [];
 let workerIndex = 0;
 const rooms = new Map();
 org.installHttp(app, { rooms, verifyToken, verifyGuestToken, db });
+roomfiles.install(app, { rooms, secret: config.server.secret, voterKeyOf: (room, sid) => room.voterKey(sid) }); // 1.10.0
+callstats.install(app, { adminMiddleware, db }); // 1.10.0
 
 // ─── mediasoup Workers ────────────────────────────────────────────────────────
 async function createWorkers() {
@@ -911,6 +930,7 @@ const _ticketGrace = new Map(); // roomId → { tickets, ts }
 function _destroyRoom(room) {
   if (room.tickets && room.tickets.size) _ticketGrace.set(room.id, { tickets: room.tickets, ts: Date.now() });
   try { db.endRoomLog(room.logId, room.peakPeers, room.seenNames); } catch (_) { }
+  roomfiles.drop(room.id); // 1.10.0: i file della chat finiscono con la riunione
   try { room.close(); } catch (_) { }
   if (rooms.get(room.id) === room) rooms.delete(room.id); // mai togliere una stanza NUOVA con lo stesso codice
 }
@@ -935,7 +955,7 @@ async function _createRoom(roomId) {
   // regole della stanza: partono dai default del pannello, gli organizzatori
   // possono cambiarle al volo dal pannello Impostazioni della chiamata
   const pol = _roomPolicy();
-  room.rules = { waitingRoom: pol.waitingRoom, locked: false, guestScreenShare: pol.guestScreenShare, annotateAll: pol.annotateAll };
+  room.rules = { waitingRoom: pol.waitingRoom, locked: false, guestScreenShare: pol.guestScreenShare, annotateAll: pol.annotateAll, mediaControlAll: false };
   const g = _ticketGrace.get(roomId); _ticketGrace.delete(roomId);
   if (g && Date.now() - g.ts < 90000) room.tickets = g.tickets;
   for (const [k, v] of _ticketGrace) if (Date.now() - v.ts > 90000) _ticketGrace.delete(k);
@@ -990,6 +1010,7 @@ io.on('connection', (socket) => {
     media: makeRateLimiter(20, 5),    // mediaState/handRaise: 20 burst, 5/s
     reaction: makeRateLimiter(8, 2),     // reactions: 8 burst, 2/s (1.8.0: la barra resta aperta, si clicca di seguito)
     poll: makeRateLimiter(10, 2),        // sondaggi: voti/creazione/chiusura
+    cons: makeRateLimiter(60, 20),       // 1.10.0: pausa/ripresa dei video che non si vedono
   };
   const _checkRl = (bucket, eventName) => {
     if (!_rl[bucket].take()) {
@@ -1099,7 +1120,7 @@ io.on('connection', (socket) => {
     return stale;
   };
 
-  socket.on('joinRoom', async ({ roomId, displayName, token, guestToken, audioMuted, videoOff, admitTicket, tabId, secondScreen } = {}, callback) => {
+  socket.on('joinRoom', async ({ roomId, displayName, token, guestToken, audioMuted, videoOff, admitTicket, tabId, secondScreen, roomPassword } = {}, callback) => {
     if (typeof callback !== 'function') callback = () => { };
     try {
       if (!roomId || !displayName) throw new Error('roomId e displayName obbligatori');
@@ -1171,6 +1192,14 @@ io.on('connection', (socket) => {
             if (room.isFullyEmpty()) _destroyRoom(room);
             return callback({ error: 'NAME_TAKEN', message: 'Questo nome è già usato da un organizzatore della riunione: aggiungi il cognome o un\'iniziale' });
           }
+        }
+      }
+      // 1.10.0: password della stanza (solo ospiti; chi ha già il biglietto è già passato di qui)
+      if (isGuest && !ticketOk) {
+        const pwErr = roompass.check(db, roomId, roomPassword, connlog.clientIp(socket));
+        if (pwErr) {
+          if (room.isFullyEmpty()) _destroyRoom(room);
+          return callback({ error: pwErr, message: pwErr === 'PASSWORD_WAIT' ? 'Troppi tentativi sbagliati: riprova tra qualche minuto' : undefined });
         }
       }
       secondScreen = secondScreen === true;
@@ -1272,7 +1301,7 @@ io.on('connection', (socket) => {
         roomId, peerId: socket.id, isGuest,
         routerRtpCapabilities: room.router.rtpCapabilities,
         peers: room.getPeersData(socket.id).filter(p => !_staleIds.includes(p.id)),
-        chatHistory: room.chatHistory,
+        chatHistory: chat.history(room, socket.id), // 1.10.0: i privati solo a chi li ha scritti o ricevuti
         chat: chat.snapshot(room, socket.id), // 1.8.2: fissati e reazioni per chi entra in ritardo
         serverNow: Date.now(), // 1.8.0: per «da quanto è alzata la mano» con l'orologio del server
         polls: room.pollsSnapshot(socket.id),
@@ -1284,6 +1313,12 @@ io.on('connection', (socket) => {
         lobby: isGuest ? [] : room.lobbyWaiting(),
         isHostRole: !isGuest,
         admitTicket: isGuest ? peer.admitTicket : undefined,
+        // 1.10.0
+        quizBoard: room.quizBoard(),
+        roomPassword: isGuest ? undefined : db.getRoomPassword(roomId),
+        uploadKey: roomfiles.uploadKey(roomId, socket.id), fileMaxMb: roomfiles.MAX_MB,
+        media: mediashare.view(room),
+        callstats: callstats.ENABLED,
       });
       pinall.afterJoin(socket, room); // 1.8.3: fissati per tutti a chi entra in ritardo
     } catch (err) { callback({ error: err.message }); }
@@ -1336,6 +1371,7 @@ io.on('connection', (socket) => {
     if (typeof data.locked === 'boolean') r.locked = data.locked;
     if (typeof data.guestScreenShare === 'boolean') r.guestScreenShare = data.guestScreenShare;
     if (typeof data.annotateAll === 'boolean') r.annotateAll = data.annotateAll;
+    if (typeof data.mediaControlAll === 'boolean') { r.mediaControlAll = data.mediaControlAll; if (currentRoom._media) io.to(currentRoom.id).emit('mediaShare', { state: mediashare.view(currentRoom) }); }
     // sala d'attesa spenta → chi stava aspettando entra subito
     if (!r.waitingRoom) {
       for (const w of currentRoom.lobbyWaiting()) {
@@ -1472,6 +1508,19 @@ io.on('connection', (socket) => {
     } catch (err) { callback({ error: err.message }); }
   });
 
+  // 1.10.0: video di una persona che sullo schermo non si vede (oltre il massimo,
+  // nascosta, fuori vista): il client lo mette in pausa, il server smette di mandarlo
+  socket.on('pauseConsumer', async ({ consumerId } = {}, callback) => {
+    if (typeof callback !== 'function') callback = () => { };
+    try {
+      if (!_checkRl('cons', 'pauseConsumer')) throw new Error('Troppe richieste');
+      const consumer = currentPeer?.consumers.get(consumerId);
+      if (!consumer || consumer.kind !== 'video') throw new Error('Consumer non trovato');
+      if (!consumer.paused) await consumer.pause();
+      callback({ paused: true });
+    } catch (err) { callback({ error: err.message }); }
+  });
+
   socket.on('resumeConsumer', async ({ consumerId } = {}, callback) => {
     if (typeof callback !== 'function') callback = () => { };
     try {
@@ -1588,7 +1637,11 @@ io.on('connection', (socket) => {
       const options = (Array.isArray(d.options) ? d.options : []).slice(0, 12).map(o => _safeStr(o, 80)).filter(Boolean).slice(0, 10);
       if (!question) throw new Error('Scrivi la domanda');
       if (options.length < 2) throw new Error('Servono almeno due opzioni');
-      const poll = currentRoom.createPoll({ question, options, anonymous: _safeBool(d.anonymous) }, currentPeer);
+      // 1.10.0: quiz → serve la risposta giusta (indice fra le opzioni)
+      const quiz = _safeBool(d.quiz);
+      const correct = quiz ? String(d.correct ?? '') : null;
+      if (quiz && !(/^\d{1,2}$/.test(correct) && +correct < options.length)) throw new Error('Scegli la risposta giusta');
+      const poll = currentRoom.createPoll({ question, options, anonymous: _safeBool(d.anonymous), quiz, correct }, currentPeer);
       _pollBroadcast(poll);
       callback({ ok: true, id: poll.id });
     } catch (err) { callback({ error: err.message }); }
@@ -1623,8 +1676,24 @@ io.on('connection', (socket) => {
       if (currentPeer.isGuest) throw new Error('Solo gli organizzatori possono eliminare un sondaggio');
       if (!_checkRl('poll', 'pollDelete')) throw new Error('Troppe richieste');
       const id = _safeStr(d.pollId, 20);
+      const wasQuiz = !!currentRoom.getPoll(id)?.revealed;
       if (!currentRoom.deletePoll(id)) throw new Error('Sondaggio non trovato');
       io.to(currentRoom.id).emit('pollDeleted', { pollId: id });
+      if (wasQuiz) io.to(currentRoom.id).emit('quizBoard', currentRoom.quizBoard());
+      callback({ ok: true });
+    } catch (err) { callback({ error: err.message }); }
+  });
+  // 1.10.0: quiz → rivela la risposta giusta (chiude anche la votazione) e aggiorna la classifica
+  socket.on('pollReveal', (d = {}, callback) => {
+    if (typeof callback !== 'function') callback = () => { };
+    try {
+      if (!_inRoom() || !_isPlainObject(d)) throw new Error('Non in stanza');
+      if (currentPeer.isGuest) throw new Error('Solo gli organizzatori possono rivelare la risposta');
+      if (!_checkRl('poll', 'pollReveal')) throw new Error('Troppe richieste');
+      const poll = currentRoom.revealPoll(_safeStr(d.pollId, 20));
+      if (!poll) throw new Error('Quiz non trovato');
+      _pollBroadcast(poll);
+      io.to(currentRoom.id).emit('quizBoard', currentRoom.quizBoard());
       callback({ ok: true });
     } catch (err) { callback({ error: err.message }); }
   });
@@ -1633,18 +1702,44 @@ io.on('connection', (socket) => {
   activities.bind(io, socket, { inRoom: _inRoom, room: () => currentRoom, peer: () => currentPeer });
 
   const _chat = chat.bind(io, socket, { inRoom: _inRoom, room: () => currentRoom, peer: () => currentPeer }); // 1.8.2
-  socket.on('chatMessage', ({ message, type = 'text', replyTo } = {}) => {
-    if (!_inRoom()) return;
-    if (!_checkRl('chat', 'chatMessage')) return;
-    // ⭐ FIX BUG 11+12: valida sia message che type. Senza, un client poteva
-    // fingersi 'system' nel rendering della chat o mandare oggetti enormi.
-    const clean = _safeStr(message, 2000).replace(_BAD_CHARS, '').trim(); // 1.9.0: niente testo girato al contrario / invisibile
-    if (!clean) return;
-    const safeType = (type === 'system' || type === 'file') ? 'text' : _safeStr(type, 16);
-    const finalType = ['text'].includes(safeType) ? safeType : 'text';
-    const msg = currentRoom.addChatMessage(socket.id, currentPeer.displayName, clean, finalType);
-    _chat.onMessage(msg, { replyTo }); // 1.8.2: citazione presa dalla cronologia del server
-    io.to(currentRoom.id).emit('chatMessage', msg);
+  // 1.10.0: privati (to), GIF della libreria locale (type 'gif') e file caricati (type 'file')
+  socket.on('chatMessage', ({ message, type = 'text', replyTo, to, fileId } = {}, callback) => {
+    const cb = typeof callback === 'function' ? callback : () => { };
+    if (!_inRoom()) return cb({ error: 'Non in stanza' });
+    if (!_checkRl('chat', 'chatMessage')) return cb({ error: 'Stai scrivendo troppo in fretta' });
+    let target = null;
+    if (to != null && to !== '') {
+      target = currentRoom.peers.get(_safeStr(String(to), 40));
+      if (!target || target.id === socket.id) return cb({ error: 'Questa persona non è più nella riunione' });
+    }
+    let text = '', kind = 'text', file = null;
+    if (type === 'gif') {
+      text = gifs.valid(message);
+      if (!text) return cb({ error: 'GIF non trovata' });
+      kind = 'gif';
+    } else if (type === 'file') {
+      const f = roomfiles.get(currentRoom, _safeStr(String(fileId || ''), 20));
+      if (!f || f.sent || f.by !== currentRoom.voterKey(socket.id)) return cb({ error: 'File non trovato: caricalo di nuovo' });
+      f.sent = true;
+      text = f.name; kind = 'file'; file = roomfiles.publicInfo(currentRoom.id, f);
+    } else {
+      // ⭐ FIX BUG 11+12: niente 'system' finti né oggetti enormi
+      text = _safeStr(message, 2000).replace(_BAD_CHARS, '').trim(); // 1.9.0: niente testo girato al contrario / invisibile
+      if (!text) return cb({ error: 'Il messaggio è vuoto' });
+    }
+    const msg = currentRoom.addChatMessage(socket.id, currentPeer.displayName, text, kind);
+    if (file) msg.file = file;
+    _chat.onMessage(msg, { replyTo, to: target }); // citazione dalla cronologia del server, poi l'invio
+    cb({ ok: true, id: msg.id });
+  });
+  roompass.bindSocket(socket, { io, db, room: () => currentRoom, peer: () => currentPeer, isHost: () => _inRoom() && !currentPeer.isGuest }); // 1.10.0
+  mediashare.bindSocket(socket, { io, room: () => currentRoom, peer: () => currentPeer, inRoom: _inRoom, isHost: () => _inRoom() && !currentPeer.isGuest }); // 1.10.0
+  callstats.bindSocket(socket, { room: () => currentRoom, peer: () => currentPeer, inRoom: _inRoom }); // 1.10.0
+  // 1.10.0: GIF sul proprio riquadro per qualche secondo (reazioni)
+  socket.on('gifReaction', ({ gif } = {}) => {
+    if (!_inRoom() || !_checkRl('reaction', 'gifReaction')) return;
+    const g = gifs.valid(gif);
+    if (g) io.to(currentRoom.id).emit('peerGif', { peerId: socket.id, displayName: currentPeer.displayName, gif: g });
   });
 
   // ── Annotazioni sullo schermo condiviso ───────────────────────────────────
@@ -1780,6 +1875,7 @@ io.on('connection', (socket) => {
     const wasHost = currentPeer && !currentPeer.isGuest;
     const peer = currentRoom.removePeer(socket.id);
     currentRoom.admitted.delete(socket.id);
+    mediashare.peerLeft(io, currentRoom, socket.id); // 1.10.0
     db.touchRoomLog(currentRoom.logId, currentRoom.peakPeers, currentRoom.seenNames);
     if (peer) socket.to(currentRoom.id).emit('peerLeft', { peerId: socket.id, displayName: peer.displayName });
 
@@ -1788,6 +1884,7 @@ io.on('connection', (socket) => {
       const evicted = currentRoom.evictGuestsToLobby();
       console.log(`[Meet lobby] ultimo host uscito da ${currentRoom.id}, ${evicted.length} guest rimessi in lobby`);
       for (const m of evicted) {
+        mediashare.peerLeft(io, currentRoom, m.socketId); // 1.10.0
         // Notifica il guest: chiuderà i propri media e mostrerà overlay
         io.to(m.socketId).emit('hostLeft');
         // ⭐ FIX R11: fuori dalla room socket.io → niente più broadcast al guest in lobby
@@ -1825,6 +1922,19 @@ io.on('connection', (socket) => {
   });
   await createWorkers();
   server.listen(config.server.port, () => console.log(`[Meet] Porta ${config.server.port}`));
+
+  // 1.10.0: arresto pulito (docker stop / aggiornamento): prima si avvisano tutti
+  // («il server si riavvia, rientri da solo»), poi si esce. I biglietti firmati
+  // fanno rientrare gli ospiti senza ripassare dalla sala d'attesa.
+  let _stopping = false;
+  const _graceful = (sig) => {
+    if (_stopping) return; _stopping = true;
+    console.log(`[Meet] ${sig}: avviso ${io.engine.clientsCount} connessioni del riavvio ed esco`);
+    try { io.emit('serverRestart', { at: Date.now() }); } catch (_) { }
+    setTimeout(() => process.exit(0), 1200).unref();
+  };
+  process.on('SIGTERM', () => _graceful('SIGTERM'));
+  process.on('SIGINT', () => _graceful('SIGINT'));
 
 updateCheck.schedule(); // segnalazione aggiornamenti (spenta di default, vedi UPDATE_CHECK)
 })();

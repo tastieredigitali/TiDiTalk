@@ -73,7 +73,7 @@ function generateICS(meeting, url, language = locale) {
     `DTSTAMP:${fmt(new Date())}`,
     `DTSTART:${fmt(dtStart)}`, `DTEND:${fmt(dtEnd)}`,
     `SUMMARY:${icsText(meeting.title)}`,
-    `DESCRIPTION:${icsText(tr('Partecipa alla riunione:') + '\n' + url)}`,
+    `DESCRIPTION:${icsText(tr('Partecipa alla riunione:') + '\n' + url + (meeting.password ? '\n' + tr('Password') + ': ' + meeting.password : ''))}`, // 1.10.0
     `LOCATION:${icsText(url)}`, `URL:${url}`,
     from ? `ORGANIZER;CN=${icsText(info.companyName || b.platformName)}:mailto:${from}` : null,
     'END:VEVENT', 'END:VCALENDAR',
@@ -118,6 +118,7 @@ async function sendInvite({ to, meeting, guestUrl, hostName, isHost = false, lan
 <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:15px;margin:4px 0 8px">
 <tr><td style="padding:6px 0;color:#565c67;width:70px">${E(tr("Quando"))}</td><td style="padding:6px 0">${E(dateStr.charAt(0).toUpperCase() + dateStr.slice(1))}, ${E(timeStr)}</td></tr>
 <tr><td style="padding:6px 0;color:#565c67">${E(tr("Durata"))}</td><td style="padding:6px 0">${E(meeting.duration_min)} ${E(tr("minuti"))}</td></tr>
+${meeting.password ? `<tr><td style="padding:6px 0;color:#565c67">${E(tr("Password"))}</td><td style="padding:6px 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;letter-spacing:.04em">${E(meeting.password)}</td></tr>` : ''}
 </table>
 ${meeting.notes ? `<div style="background:#f1f3f5;border-radius:10px;padding:12px 16px;margin:12px 0;font-size:14px;white-space:pre-wrap">${E(meeting.notes)}</div>` : ''}
 <a href="${E(guestUrl)}" style="display:block;background:%%ACCENT%%;color:%%INK%%;border:2px solid %%ACCENT%%;text-decoration:none;text-align:center;padding:14px 24px;border-radius:999px;font-size:16px;font-weight:700;margin:22px 0 10px">${isHost ? tr('Apri la riunione') : tr('Partecipa alla riunione')}</a>
@@ -134,7 +135,7 @@ ${meeting.notes ? `<div style="background:#f1f3f5;border-radius:10px;padding:12p
     subtitle: isHost ? tr('Hai pianificato questa riunione') : E(tr('Ti ha invitato {0}').replace('{0}', () => hostName || '')),
     bodyHtml, footerHtml, language,
   });
-  const text = `${meeting.title}\n${dateStr}, ${timeStr} (${meeting.duration_min} min)\n\n${isHost ? tr('Apri') : tr('Partecipa')}: ${guestUrl}\n${meeting.notes ? '\n' + meeting.notes + '\n' : ''}`;
+  const text = `${meeting.title}\n${dateStr}, ${timeStr} (${meeting.duration_min} min)\n\n${isHost ? tr('Apri') : tr('Partecipa')}: ${guestUrl}\n${meeting.password ? tr('Password') + ': ' + meeting.password + '\n' : ''}${meeting.notes ? '\n' + meeting.notes + '\n' : ''}`;
 
   await transporter.sendMail({
     from: { name: b.platformName, address: getSmtpConfig().from },

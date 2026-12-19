@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/assets/css/fonts.css" />
   <link rel="stylesheet" href="/assets/css/tdt-base.css" />
   <link rel="stylesheet" href="/assets/css/tdt-app.css" />
+  <link rel="stylesheet" href="/assets/css/settings110.css" />
   %%BRAND_HEAD%%
   <script src="/assets/js/theme.js"></script>
 
@@ -44,6 +45,7 @@
         <button data-tab="rooms">Riunioni</button>
         <button data-tab="bye">Fine chiamata</button>
         <button data-tab="users">Utenti</button>
+        <button data-tab="quality">Qualità chiamate</button>
         <button data-tab="system">Sistema</button>
       </nav>
 
@@ -108,6 +110,11 @@
                 <option value="light">Chiaro</option>
                 <option value="auto">Come il sistema dell'utente</option>
               </select>
+            </div>
+            <div class="field">
+              <label>Sfondo animato delle pagine</label>
+              <div class="fx-picks" id="fxPicks" role="radiogroup" aria-label="Sfondo animato delle pagine"></div>
+              <div class="hint">Vale per tutte le pagine: accesso, home, invito, pianifica, fine chiamata e, più tenue, dentro la riunione. Usa il colore accento. Cliccandolo lo vedi subito qui dietro; con «Salva» lo vedono tutti.</div>
             </div>
             <div class="field">
               <label>Footer "powered by"</label>
@@ -347,6 +354,15 @@
           </div>
         </section>
 
+        <!-- ── 1.10.0: QUALITÀ DELLE CHIAMATE ───────────────────────── -->
+        <section class="panel" id="panel-quality">
+          <div class="card viz-root">
+            <h2 class="card-title">Qualità delle chiamate</h2>
+            <p class="card-sub" id="csvIntro"></p>
+            <div id="csvRoot"></div>
+          </div>
+        </section>
+
         <!-- ── SISTEMA ───────────────────────────────────────────── -->
         <section class="panel" id="panel-system">
           <div class="card">
@@ -370,6 +386,7 @@
   <script src="/assets/js/tooltip.js"></script>
   <script src="/assets/js/shapes.js"></script>
   <script src="/assets/js/app.js"></script>
+  <script src="/assets/js/callstats-view.js"></script>
   <script>
     const PRESETS = ['#7b5ea7', '#e8913a', '#4c6ef5', '#2f9e78', '#c0453c', '#111827'];
     let S = null;
@@ -385,6 +402,21 @@
       document.querySelectorAll('.settings-nav button').forEach(x => x.classList.toggle('active', x === b));
       document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + b.dataset.tab));
     });
+
+    // 1.10.0: sfondo animato delle pagine — anteprime dal vivo, scelta applicata subito qui dietro
+    let fxPick = 'shapes';
+    function buildFxPicks(cur) {
+      fxPick = cur;
+      const box = document.getElementById('fxPicks');
+      if (!window.TdtShapes || box.dataset.built) { paintFxPicks(); return; }
+      box.dataset.built = '1';
+      box.innerHTML = TdtShapes.EFFECTS.map(([k, l]) => `<button type="button" class="fx-pick" data-fx="${k}" role="radio"><span class="fx-prev"><canvas data-variant="login" data-effect="${k}" aria-hidden="true"></canvas></span><span class="fx-name">${Tdt.esc(I18n.t ? I18n.t(l) : l)}</span></button>`).join('');
+      box.querySelectorAll('canvas').forEach(c => TdtShapes.mount(c));
+      box.addEventListener('click', (e) => { const b = e.target.closest('[data-fx]'); if (!b) return; fxPick = b.dataset.fx; paintFxPicks(); TdtShapes.setEffect(fxPick); });
+      paintFxPicks();
+      TdtShapes.setEffect(fxPick);
+    }
+    function paintFxPicks() { document.querySelectorAll('#fxPicks .fx-pick').forEach(b => { const on = b.dataset.fx === fxPick; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); }
 
     function buildSwatches() {
       document.getElementById('swatches').innerHTML =
@@ -452,6 +484,7 @@
       document.getElementById('brandName').value = b.platformName || '';
       document.getElementById('brandTagline').value = b.tagline || '';
       document.getElementById('brandTheme').value = b.theme || 'dark';
+      buildFxPicks(b.bgEffect || 'shapes'); // 1.10.0
       setColor(b.accentColor || PRESETS[0]);
       if (b.logoUrl) document.getElementById('logoPreview').src = b.logoUrl;
       if (b.faviconUrl) document.getElementById('faviconPreview').src = b.faviconUrl;
@@ -609,6 +642,7 @@
             tagline: document.getElementById('brandTagline').value.trim(),
             accentColor: document.getElementById('brandColor').value,
             theme: document.getElementById('brandTheme').value,
+            bgEffect: fxPick, // 1.10.0
             logoUrl: urlOf('logoUrl', 'logoPreview', S.branding.logoUrl),
             faviconUrl: urlOf('faviconUrl', 'faviconPreview', S.branding.faviconUrl),
           }),

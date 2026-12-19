@@ -56,6 +56,15 @@ cloud, your branding.
   join**: as a **second screen** (the laptop in the meeting room with no
   microphone, speakers or camera, so no echo; *Back to the call* makes it a
   normal participant) or joining and presenting right away
+- **Meeting password**: set it when scheduling (or with a generator), from the
+  meetings list, from the external API or live from Settings in the room.
+  Guests type it to join (or open a link that already carries it), registered
+  users join without it; the invitation email and the calendar event include
+  it, and too many wrong attempts lock the guest out for a few minutes
+- **Server restart without dropping the call**: when the server restarts (an
+  update, `docker compose restart`) everyone sees *Update in progress* and
+  rejoins by themselves as soon as it is back, guests without going through the
+  waiting room or the password again
 - **End the meeting for everyone**: pressing Leave, a host chooses whether to
   just leave or close the meeting for everyone, waiting room included
 - Home page with a full **device check** (camera preview, microphone level,
@@ -87,6 +96,14 @@ cloud, your branding.
   and recordings show it the same way
 - Local **recording** that includes annotations and laser pointer; leaving the
   room waits for the file to be saved
+- **Share a video or audio file from your computer**: everyone sees and hears
+  it, the presenter has play, pause, seek, local volume and *Start over* (audio
+  files get a live spectrum card). From the *Present ▾* menu or More
+- **Watch a YouTube video together**: everyone plays it from YouTube in their
+  own browser, kept at the same point (drift correction every few seconds,
+  late joiners jump to the right second). Only whoever shared it and the hosts
+  control it, unless the room rule *Everyone can control the YouTube video* is
+  on; each person has their own volume and mute
 
 **In the room**
 - Chat, participant list and an **Activities** button with **polls** (hosts
@@ -165,7 +182,29 @@ cloud, your branding.
   after a device change, is reopened without interrupting the call
 - Per-tile connection quality with detailed stats, data saver mode; native
   share sheet for the invite link on phones
-- Tooltips and keyboard shortcuts on every control, optional first-join guide
+- **Chat with files** of any type and size up to 1 GB each (10 GB per
+  meeting, both in `.env`), image previews, drag and drop and a progress bar.
+  Files exist only for the meeting: they are deleted when everyone leaves, when
+  the host ends it, on *Delete for everyone* and when the server restarts
+- **Private messages** to one person (also *Reply privately* from a message),
+  **Markdown** (bold, italic, strikethrough, code, lists, quotes) and
+  **animated GIFs** from a local library (Noto animated emoji, downloaded by
+  `setup-gifs.sh` and kept up to date by the nightly update: no external
+  service), also on your own tile
+- **Quizzes** in the polls: mark the right answer, guests see results and
+  solution only when the host reveals it, a leaderboard by points and speed,
+  CSV export
+- **Volume per person** from the ⋮ on their tile (and a separate one for the
+  audio of their presentation), plus a **meeting volume** for everyone in
+  Settings — only for you, remembered on this device
+- **Auto framing**: the camera follows your face, keeps it centred and zooms
+  in a little; the others get the framed picture (MediaPipe, on your device)
+- **Raise your hand with an open palm** held towards the camera for a second;
+  do it again to lower it (off by default, in Settings)
+- **Videos you can't see are paused** (scrolled row, tab in the background):
+  less bandwidth and CPU, they resume as soon as they are back in view
+- **Meeting background** behind the grid: six presets or your own image, only
+  for you
 - Light and dark theme, UI in **Italian, English, French and German**
 
 **Administration**
@@ -174,6 +213,15 @@ cloud, your branding.
 - Users with **admin** and **host** roles — from the panel or from `.env`
 - Room rules: waiting room, guest screen sharing, drawing permissions, first-join guide,
   default echo cancellation and noise reduction
+- **Call quality history** (Settings → Call quality): every participant sends
+  a sample every 10 seconds (bitrate, loss, jitter, delay, direct or TURN,
+  what limits the video); per call a summary per person, four charts and
+  CSV / raw downloads. Kept `CALLSTATS_DAYS` days (30), `CALLSTATS=0` turns it off
+- **Animated page background** chosen by the admin (Settings → Branding):
+  geometric shapes, northern lights, constellation, lens bokeh, silk waves,
+  neon retro grid with sun and mountains, journey through the stars or none,
+  with gradients built from the accent colour, on every page and, softer, in the meeting. Light on the
+  CPU: quality adapts by itself to the device
 - External REST API to create meetings and guest links from a CRM
 - **Automatic daily updates** with email report, automatic rollback and
   ready-to-paste rollback commands
@@ -212,13 +260,14 @@ nano .env        # at least: SERVER_SECRET, BASE_URL, ANNOUNCED_IP, TURN_*, USER
 # 2. Third-party browser assets, always at their latest version (MediaPipe
 #    Tasks and models for face effects and backgrounds, three.js, RNNoise,
 #    emoji data, interface fonts, emoji images, background photos from
-#    Unsplash). The nightly update keeps them up to date by itself
+#    Unsplash, chat GIFs). The nightly update keeps them up to date by itself
 bash setup-mediapipe.sh
 bash setup-rnnoise.sh
 bash setup-emoji.sh      # needs Node.js, or Docker (a throwaway node container)
 bash setup-fonts.sh
 bash setup-effects.sh
 bash setup-backgrounds.sh
+bash setup-gifs.sh
 
 # 3. Start
 docker compose up -d --build
@@ -273,6 +322,12 @@ Passwords can also be bcrypt hashes (`$2b$...`; inside a compose env file write
 | Guest screen sharing, drawing for everyone, first-join guide, echo cancellation and noise reduction by default | Settings → Rooms |
 | Users and passwords | Settings → Users, or `USERS` in `.env` |
 | SMTP, TURN, IPs, ports, secrets, API keys, updates | `.env` |
+| Chat file limits (`CHAT_FILE_MAX_MB`, `CHAT_FILES_ROOM_MAX_MB`, `CHAT_FILES_MIN_FREE_MB`), call quality history (`CALLSTATS`, `CALLSTATS_DAYS`) | `.env` |
+| Animated page background | Settings → Branding |
+| Who can control a shared YouTube video | Settings in the room → Room |
+| Meeting password | when scheduling, in the meetings list, or Settings in the room |
+| Files sent in the chat (only while the meeting lasts) | `data/room-files/` |
+| Call quality samples | `data/callstats/` |
 
 ---
 
@@ -316,7 +371,7 @@ Every night `aggiorna-tutto.sh`:
    return to the previous image if it doesn't stay up;
    then refreshes the **third-party browser assets** (`setup-mediapipe.sh`,
    `setup-rnnoise.sh`, `setup-emoji.sh`, `setup-fonts.sh`, `setup-effects.sh`,
-   `setup-backgrounds.sh`): every night it asks for the latest versions
+   `setup-backgrounds.sh`, `setup-gifs.sh`): every night it asks for the latest versions
    (`--versioni`, a few lookups, no downloads) and runs a script when a **new
    version** of MediaPipe, three.js, RNNoise, emojibase, the Google fonts,
    Twemoji or a model is out (majors included), when the script changed with a
@@ -367,6 +422,9 @@ Enabled when `EXTERNAL_API_KEY` is set. Send the key in the `x-api-key` header.
 | `POST` | `/api/external/generate-guest-token` | guest link for a room |
 | `POST` | `/api/external/schedule-meeting` | create a meeting and send invitations |
 | `DELETE` | `/api/external/meeting/:id` | delete a meeting |
+
+`schedule-meeting` also takes an optional `password` (4 to 64 characters):
+guests will need it to join, and the invitations include it.
 
 `GET /api/health` (no key) returns `{ ok, uptime, rooms, peers, version }` and
 is used by the updater to avoid restarting during a call.
@@ -419,6 +477,18 @@ While drawing: `P` pen, `E` highlighter, `A` arrow, `R` rectangle, `O` circle,
   the audio (`audio ev=play-blocked` = the browser blocked playback until a
   tap, `no-data` = the stream carries no data, `consume-error`, `sink-error`),
   plus `rejoin` lines when someone comes back after a network drop.
+- **Large chat files stop at a few MB, or around 1 minute** — the reverse
+  proxy in front of Tiditalk has its own upload limit and timeouts. In
+  NPMplus / Nginx Proxy Manager, proxy host → *Advanced*:
+  `client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 3600s; proxy_send_timeout 3600s;`
+  (Tiditalk itself checks the size: `CHAT_FILE_MAX_MB`). Files are kept in
+  `data/`, so the disk needs room for them: below `CHAT_FILES_MIN_FREE_MB`
+  free, new files are refused.
+- **Auto framing or the open palm do nothing** — they need WebGL in the
+  browser (hardware acceleration on). Without it they turn themselves off with
+  a message.
+- **A YouTube video says it can't be played here** — whoever uploaded it does
+  not allow embedding (YouTube errors 101/150): share the screen instead.
 - **Browser console diagnostics** (hosts):
   `tdConnLog('Name')` disconnections and microphone events of a participant,
   `tdMicInfo()` real state of your microphone,

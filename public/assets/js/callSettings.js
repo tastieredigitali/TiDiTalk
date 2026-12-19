@@ -75,8 +75,13 @@
     const body = modal.querySelector('.cs-body');
     body.scrollTop = 0;
     stopPreview();
-    return ({ av: renderAv, room: renderRoom, rec: renderRec, look: renderLook, keys: renderKeys, info: renderInfo })[id](body);
+    // 1.10.0: dopo la sezione, le righe aggiunte dagli altri moduli (volumi, sfondo, password…)
+    const tok = ++renderTok; // due ridisegni di fila: le righe in più le aggiunge solo l'ultimo
+    return Promise.resolve(({ av: renderAv, room: renderRoom, rec: renderRec, look: renderLook, keys: renderKeys, info: renderInfo })[id](body))
+      .then(() => { if (section !== id || tok !== renderTok) return; (EXTRAS[id] || []).forEach(f => { try { f(body, { sw, T, ls, isHost, rerender: () => show(id) }); } catch (e) { console.warn('[callSettings extra]', e); } }); });
   }
+  const EXTRAS = {};
+  let renderTok = 0;
 
   // ── 1.9.0: cerca nelle impostazioni ──────────────────────────────────────
   // Elenco fisso: [sezione, voce, dove portare (selettore), parole in più]. Si cerca nella
@@ -95,6 +100,7 @@
     ['room', 'Blocca la stanza', '#csLock', 'lock blocca chiudi', true],
     ['room', 'Possono condividere lo schermo', '#csGss', 'ospiti schermo screen share', true],
     ['room', 'Tutti possono disegnare sullo schermo condiviso', '#csAnn', 'disegno annotazioni draw', true],
+    ['room', 'Tutti possono comandare il video di YouTube', '#csMca', 'youtube video pausa play comanda controlla', true],
     ['room', 'Silenzia tutti', '#csMuteAll', 'mute muto tutti', true],
     ['room', 'Copia link d\'invito', '#csInvite', 'invito link invite', true],
     ['rec', 'Qualità video', '.cs-radio-list', 'registrazione recording qualità bitrate'],
@@ -266,6 +272,7 @@
         <div class="cs-group-title">Permessi degli ospiti</div>
         ${sw('csGss', T('Possono condividere lo schermo'), r.guestScreenShare !== false)}
         ${sw('csAnn', T('Tutti possono disegnare sullo schermo condiviso'), !!r.annotateAll, T('Spento: disegnano solo chi presenta e gli organizzatori.'))}
+        ${sw('csMca', T('Tutti possono comandare il video di YouTube'), !!r.mediaControlAll, T('Spento: play, pausa e salti li fanno solo chi l\'ha condiviso e gli organizzatori.'))}
       </div>
       <div class="cs-group">
         <div class="cs-group-title">Moderazione</div>
@@ -281,6 +288,7 @@
     body.querySelector('#csLock').addEventListener('change', (e) => send({ locked: e.target.checked }, e.target));
     body.querySelector('#csGss').addEventListener('change', (e) => send({ guestScreenShare: e.target.checked }, e.target));
     body.querySelector('#csAnn').addEventListener('change', (e) => send({ annotateAll: e.target.checked }, e.target));
+    body.querySelector('#csMca').addEventListener('change', (e) => send({ mediaControlAll: e.target.checked }, e.target));
     body.querySelector('#csShowLobby')?.addEventListener('click', () => { close(); window.TdtLobby?.show(); });
     body.querySelector('#csMuteAll').addEventListener('click', (e) => {
       if (!confirm(T('Silenziare il microfono di tutti i partecipanti?'))) return;
@@ -418,5 +426,8 @@
     open, close, bind(s) { socket = s; },
     onRules(r) { if (!r) return; rules = r; if (modal && !modal.classList.contains('hidden') && section === 'room') show('room'); },
     get isOpen() { return !!modal && !modal.classList.contains('hidden'); },
+    // 1.10.0: un modulo aggiunge righe a una sezione (fn(body, aiuti)) e voci alla ricerca
+    extend(sec, fn, index) { (EXTRAS[sec] = EXTRAS[sec] || []).push(fn); (index || []).forEach(e => INDEX.push([sec, ...e])); },
+    get section() { return section; },
   };
 })();

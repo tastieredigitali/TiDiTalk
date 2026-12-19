@@ -421,6 +421,7 @@ function _reattachRemoteAudio() {
     a.dataset.peerId = key; a.dataset.tdmeetRemote = '1'; a.muted = _spkMuted;
     document.body.appendChild(a);
     window._tdmeetPeerAudios.set(key, a);
+    window.TdtRoom110?.apply(key, a); // 1.10.0: il volume scelto resta
     try { old.pause(); old.srcObject = null; old.remove(); } catch (_) { }
     Promise.resolve(window._tdmeetApplySink?.(a)).finally(() => a.play().catch(() => showAudioUnblockBanner()));
     n++;
@@ -1242,6 +1243,10 @@ async function initSocket() {
       document.body.appendChild(_reconnectToast);
     });
 
+    // 1.10.0: il server si riavvia (aggiornamento): la scheda di riconnessione lo dice
+    // e si rientra da soli appena torna (gli ospiti senza ripassare dalla sala d'attesa)
+    socket.on('serverRestart', () => { window._tdServerRestart = Date.now(); _reconnectToast?._setAttempt?.(_reconnectToast._attempt || 0); });
+
     socket.io.on('reconnect', (attempt) => {
       console.log('[socket] riconnesso dopo', attempt, 'tentativi');
       _reconnectToast?.remove();
@@ -1408,6 +1413,9 @@ async function initSocket() {
     window.TdtReact?.bind(socket); // 1.8.0: reazioni col nome lungo il bordo sinistro e sul riquadro
     window.TdtHands?.bind(socket); // 1.8.0: mani alzate in coda
     window.TdtChat?.bind(socket); // 1.8.2: fissati, reazioni, risposte, «sta scrivendo»
+    window.TdtGif?.bind(socket);  // 1.10.0: GIF sul riquadro
+    window.TdtMediaShare?.bind(socket); // 1.10.0: video dal computer e YouTube
+    window.TdtRoom110?.bind(socket);    // 1.10.0: password della stanza
     window.TdtPolls?.bind(socket);
     window.TDTActivities?.bind(socket); // 1.8.0: timer e domande
     window._tdSocket = socket;
@@ -1536,9 +1544,11 @@ function _reconnectCard() {
   const paint = (attempt) => {
     el._attempt = attempt;
     const off = navigator.onLine === false;
-    title.textContent = T(off ? 'Sei senza rete' : 'Connessione persa');
-    text.textContent = attempt ? T('Riprovo da solo… tentativo {0}').replace('{0}', attempt) : T('Riprovo da solo…');
-    hint.textContent = T(off ? 'Controlla il Wi-Fi o i dati del telefono: appena torna la rete rientri nella riunione da solo.' : 'Di solito torna in pochi secondi. Se non succede, controlla la rete o ricarica la pagina.');
+    const upd = !off && window._tdServerRestart && Date.now() - window._tdServerRestart < 600000; // 1.10.0
+    el.classList.toggle('tdt-rc-update', !!upd);
+    title.textContent = T(off ? 'Sei senza rete' : upd ? 'Aggiornamento in corso' : 'Connessione persa');
+    text.textContent = upd ? T('Il server si sta riavviando: aspetto che torni…') : attempt ? T('Riprovo da solo… tentativo {0}').replace('{0}', attempt) : T('Riprovo da solo…');
+    hint.textContent = T(off ? 'Controlla il Wi-Fi o i dati del telefono: appena torna la rete rientri nella riunione da solo.' : upd ? 'Rientri nella riunione da solo appena è pronto, di solito entro un minuto: non serve fare niente.' : 'Di solito torna in pochi secondi. Se non succede, controlla la rete o ricarica la pagina.');
   };
   paint(0);
   el._setAttempt = paint;
@@ -1561,6 +1571,7 @@ async function joinRoom(micMuted = false, camOff = false) {
   if (guestToken) {
     joinPayload.guestToken = guestToken;
     try { const tk = sessionStorage.getItem(_ticketKey()); if (tk) joinPayload.admitTicket = tk; } catch (_) { }
+    const pw = window.TdtRoom110?.storedPassword?.(); if (pw) joinPayload.roomPassword = pw; // 1.10.0: password della stanza
   }
   else joinPayload.token = authToken;
   if (window._tdSecondScreen) joinPayload.secondScreen = true;
@@ -1576,6 +1587,13 @@ async function joinRoom(micMuted = false, camOff = false) {
   if (res.error === 'ROOM_LOCKED') { showGuestStopScreen('Stanza bloccata', res.message || 'L\'organizzatore ha bloccato l\'ingresso di nuovi partecipanti.'); return res; }
   // 1.9.0: nome di un organizzatore → si torna al pre-ingresso, che dice di cambiarlo
   if (res.error === 'NAME_TAKEN') { showToast(res.message || 'Questo nome è già usato: cambialo', 5000); setTimeout(() => location.reload(), 1600); return res; }
+  // 1.10.0: password della stanza → la si chiede e si riprova; «Esci» chiude qui
+  if ((res.error === 'PASSWORD_REQUIRED' || res.error === 'PASSWORD_WRONG') && window.TdtRoom110?.askPassword) {
+    const pw = await window.TdtRoom110.askPassword(res.error === 'PASSWORD_WRONG');
+    if (pw == null) { showGuestStopScreen('Non sei entrato', 'Per entrare in questa riunione serve la password: la trovi nell\'invito.'); return { error: res.error }; }
+    return joinRoom(micMuted, camOff);
+  }
+  if (res.error === 'PASSWORD_WAIT') { showGuestStopScreen('Troppi tentativi', res.message || 'Troppi tentativi sbagliati: riprova tra qualche minuto.'); return res; }
   if (res.error) throw new Error(res.error);
 
   // ── LOBBY: server dice di aspettare l'host. Niente setup mediasoup. ──────
@@ -1583,6 +1601,7 @@ async function joinRoom(micMuted = false, camOff = false) {
   if (res.waitingForHost) return res;
   // ⭐ 1.5.1: biglietto dell'ospite entrato → dopo una caduta si rientra diretti
   if (res.admitTicket) { try { sessionStorage.setItem(_ticketKey(), res.admitTicket); } catch (_) { } }
+  window.__tdtUpload = res.uploadKey ? { key: res.uploadKey, max: res.fileMaxMb || 25 } : null; // 1.10.0: file in chat
 
   _startConnDiag(); // ⭐ diagnostica rete + wake lock (idempotente)
 
@@ -1630,6 +1649,9 @@ async function joinRoom(micMuted = false, camOff = false) {
   window.TdtHands?.load(res.peers, res.serverNow); // 1.8.0: coda delle mani in ordine d'arrivo
   res.chatHistory.forEach(appendChatMessage);
   window.TdtPolls?.load(res.polls || []);
+  window.TdtPolls?.setBoard?.(res.quizBoard); // 1.10.0: classifica dei quiz già rivelati
+  window.TdtMediaShare?.load(res.media);      // 1.10.0: video di YouTube già in corso
+  window.TdtRoom110?.joined(res);             // 1.10.0: password (organizzatori) e statistiche di qualità
   // Disegni già presenti sugli schermi condivisi + regole della stanza
   window.__policy = res.policy || window.__BRAND?.rooms || {};
   window.__isHostRole = !!res.isHostRole;
@@ -2111,6 +2133,7 @@ async function produceVideo(opts = {}) {
       return;
     }
   }
+  track = window.TdtVision?.wrapVideo(track) || track; // 1.10.0: inquadratura automatica (se accesa)
   let p;
   try {
     p = await sendTransport.produce({
@@ -2141,6 +2164,7 @@ async function produceVideo(opts = {}) {
     return;
   }
   producers.set('video', p);
+  window.TdtVision?.hookProducer(p); // 1.10.0: anche i cambi di camera ed effetto passano dall'inquadratura
   clearCamError();
   _jlog('produceVideo OK', { producerId: p.id?.slice(0, 8) });
   p.on('transportclose', () => producers.delete('video'));
@@ -2180,7 +2204,9 @@ let _screenStarting = false;
 let _screenTransport = null;
 
 async function _produceScreenInner() {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
+  // 1.10.0: un video/audio dal computer arriva già pronto (mediashare.js) → niente selettore dello schermo
+  const _file = window._tdPendingScreen?._tdtFile ? window._tdPendingScreen : null;
+  if (!_file && !navigator.mediaDevices?.getDisplayMedia) {
     showToast('Questo dispositivo non permette di condividere lo schermo dal browser. Usa un computer.', 4500);
     return;
   }
@@ -2213,8 +2239,8 @@ async function _produceScreenInner() {
   }
 
   const screenTrack = screenStream.getVideoTracks()[0];
-  // Suggerisce all'encoder di privilegiare nitidezza del testo sulla fluidità
-  try { if ('contentHint' in screenTrack) screenTrack.contentHint = 'detail'; } catch { }
+  // Suggerisce all'encoder di privilegiare nitidezza del testo sulla fluidità (1.10.0: per un video la fluidità)
+  try { if ('contentHint' in screenTrack) screenTrack.contentHint = _file ? 'motion' : 'detail'; } catch { }
   window._tdScreenStream = screenStream;
   const { params, error } = await socketEmit('createWebRtcTransport', { direction: 'send', isScreenShare: true });
   if (error) {
@@ -2271,8 +2297,8 @@ async function _produceScreenInner() {
     } catch (e) { console.warn('[screen] produce audio schermo fallito', e?.message); }
   }
   document.getElementById('btnScreen').classList.add('active');
-  document.dispatchEvent(new CustomEvent('td:screenshare', { detail: { active: true } }));
-  window.TdtScreenAudio?.started(screenStream, !!producers.get('screen-audio')); // 1.8.7
+  document.dispatchEvent(new CustomEvent('td:screenshare', { detail: { active: true, file: !!_file } }));
+  if (!_file) window.TdtScreenAudio?.started(screenStream, !!producers.get('screen-audio')); // 1.8.7 (1.10.0: non per i video dal computer)
 
   // ⭐ FIX mute-fantasma: dopo la raffica di eventi dello screen share, riafferma
   // lo stato REALE di mic e camera. Se un 'peerMediaState' precedente è stato
@@ -2284,7 +2310,7 @@ async function _produceScreenInner() {
   const screenTile = document.createElement('div');
   screenTile.className = 'video-tile screenshare local';
   screenTile.dataset.peerId = 'local-screen';
-  screenTile.innerHTML = `<video autoplay muted playsinline style="object-fit:contain;background:#000;transform:none;"></video><span class="tile-name-always">Il tuo schermo</span>`;
+  screenTile.innerHTML = `<video autoplay muted playsinline style="object-fit:contain;background:#000;transform:none;"></video><span class="tile-name-always">${_file ? 'Il tuo video' : 'Il tuo schermo'}</span>`;
   // FIX: new MediaStream([track]) evita il bug Chrome schermo nero in anteprima locale
   screenTile.querySelector('video').srcObject = new MediaStream([screenTrack]);
   document.getElementById('videoGrid').prepend(screenTile);
@@ -2292,7 +2318,7 @@ async function _produceScreenInner() {
   _spotlightPeer = 'local-screen';
   updateGridLayout();
   annotator?.attach(socket.id, screenTile, screenTile.querySelector('video'), { ownerName: DISPLAY_NAME });
-  if (!localStorage.getItem('tdt_present_hint')) {
+  if (!_file && !localStorage.getItem('tdt_present_hint')) {
     localStorage.setItem('tdt_present_hint', '1');
     showToast('Stai presentando. Premi "Disegna" per evidenziare o usare il puntatore laser.', 5000);
   }
@@ -2499,6 +2525,7 @@ async function consume(producerId, peerId, kind, appData) {
 
     if (!window._tdmeetPeerAudios) window._tdmeetPeerAudios = new Map();
     window._tdmeetPeerAudios.set(audioKey, audio);
+    window.TdtRoom110?.apply(audioKey, audio); // 1.10.0: volume scelto per questa persona e volume generale
 
     // ⭐ FIX Safari: applica speakerId se supportato (Chrome/Edge; Safari ignora)
     // 1.5.4: uscita scelta (o quella di sistema); se il dispositivo non c'è più
@@ -2623,6 +2650,7 @@ function getRecorderAudioStreams() {
   const streams = [];
   if (rawCamStream) { const s = new MediaStream(rawCamStream.getAudioTracks()); if (s.getAudioTracks().length > 0) streams.push(s); }
   peerStreams.forEach(s => { if (s.audio) streams.push(s.audio); });
+  const fa = window.TdtMediaShare?.fileAudio?.(); if (fa) streams.push(fa); // 1.10.0: il video che condividi tu non passa dalle tue casse
   return streams;
 }
 async function startRecording() {
@@ -2965,7 +2993,7 @@ function bindControls() {
   document.getElementById('btnCloseChat').addEventListener('click', toggleChat);
   document.getElementById('btnSend').addEventListener('click', sendChatMessage);
   document.getElementById('chatInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChatMessage(); } // 1.10.0: Maiusc+Invio va a capo
   });
 
   document.getElementById('btnCopyLink').addEventListener('click', shareRoomLink);
@@ -3267,13 +3295,16 @@ async function shareRoomLink() {
   if (touch && navigator.share) {
     try {
       const name = window.__BRAND?.branding?.platformName || 'Riunione';
-      await navigator.share({ title: name, text: I18n?.t ? I18n.t('Entra nella mia riunione') : 'Entra nella mia riunione', url });
+      const pwLine = window._tdRoomPassword ? '\n' + (I18n?.t ? I18n.t('Password') : 'Password') + ': ' + window._tdRoomPassword : ''; // 1.10.0
+      await navigator.share({ title: name, text: (I18n?.t ? I18n.t('Entra nella mia riunione') : 'Entra nella mia riunione') + pwLine, url });
       return;
     } catch (e) { if (e?.name === 'AbortError') return; /* altrimenti copia */ }
   }
   try {
-    await navigator.clipboard.writeText(url);
-    showToast(invite ? 'Link d\'invito copiato: incollalo a chi vuoi invitare' : 'Link copiato');
+    // 1.10.0: con la password della stanza si copiano link e password insieme (come un invito)
+    const pw = window._tdRoomPassword;
+    await navigator.clipboard.writeText(pw ? `${url}\n${I18n?.t ? I18n.t('Password') : 'Password'}: ${pw}` : url);
+    showToast(pw ? 'Link d\'invito e password copiati: incollali a chi vuoi invitare' : invite ? 'Link d\'invito copiato: incollalo a chi vuoi invitare' : 'Link copiato');
   } catch {
     // Safari: la clipboard dopo un await perde il "gesto utente" → si mostra il link da copiare a mano
     window.prompt(I18n?.t ? I18n.t('Copia questo link:') : 'Copia questo link:', url);
@@ -3717,8 +3748,9 @@ function sendChatMessage() {
   const msg = input.value.trim(); if (!msg) return;
   if (window.TdtChat?.submitEdit?.(msg)) return; // 1.9.0: sto modificando un mio messaggio → salva
   const payload = { message: msg };
-  window.TdtChat?.outgoing(payload); // 1.8.2: risposta con citazione (aggiunge replyTo)
-  socket?.emit('chatMessage', payload); input.value = '';
+  window.TdtChat?.outgoing(payload); // 1.8.2: risposta con citazione (aggiunge replyTo); 1.10.0: privato (to)
+  socket?.emit('chatMessage', payload, (r) => { if (r && r.error) showToast(r.error, 3500); }); input.value = '';
+  input.style.height = ''; // 1.10.0: il campo torna di una riga
 }
 function appendChatMessage(msg) {
   const isOwn = msg.peerId === socket?.id;

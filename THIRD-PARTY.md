@@ -30,6 +30,8 @@ third-party components, each under its own license.
 | [RNNoise](https://gitlab.xiph.org/xiph/rnnoise) noise suppression, WebAssembly build from [@jitsi/rnnoise-wasm](https://github.com/jitsi/rnnoise-wasm) (`public/assets/vendor/rnnoise/`, license text alongside the file) | RNNoise: BSD-3-Clause — © Xiph.Org, Mozilla; wasm build: Apache-2.0 — © 8x8 / Jitsi | `setup-rnnoise.sh` |
 | Emoji names and keywords for the reactions picker, from [emojibase-data](https://emojibase.dev) (`public/assets/vendor/emoji/`) | MIT | `setup-emoji.sh` |
 | Fonts: [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque), [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) (`public/assets/vendor/fonts/`) | SIL Open Font License 1.1 | `setup-fonts.sh` |
+| MediaPipe models for the room since 1.10.0: Gesture Recognizer (`gesture_recognizer.task`, open palm to raise the hand) and BlazeFace full range face detector (`blaze_face_full_range.tflite`, auto framing) | Apache-2.0 — © Google LLC | `setup-mediapipe.sh` |
+| Chat GIFs: [Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/) (Lottie JSON, `public/assets/vendor/gifs/`), played with [lottie-web](https://github.com/airbnb/lottie-web) (`lottie_light`) | Noto animated emoji: CC BY 4.0 — © Google LLC; lottie-web: MIT — © Airbnb | `setup-gifs.sh` |
 
 ## Bundled assets
 

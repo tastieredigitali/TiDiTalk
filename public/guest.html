@@ -223,6 +223,9 @@
       if (!roomId) return;
       localStorage.setItem('vc_displayName', name);
       sessionStorage.setItem('tdmeet_guest_token', TOKEN);
+      // 1.10.0: password della riunione nel link (#pwd=…): passa alla stanza senza finire nell'indirizzo del server
+      const pw = /(?:^|[#&])pwd=([^&]+)/.exec(location.hash);
+      if (pw) { try { sessionStorage.setItem('tdt_rpw_' + roomId, decodeURIComponent(pw[1])); } catch (_) { } }
       window.location.href = `/room/${roomId}`;
     });
     nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') btn.click(); });

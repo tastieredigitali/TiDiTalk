@@ -20,6 +20,9 @@ const HEX6 = /^#[0-9a-f]{6}$/i;
 const ASSET_URL = /^\/assets\/(uploads|images)\/[\w.\-]+$/;
 const HTTP_URL = /^https?:\/\/[^\s"'<>]{3,300}$/i;
 
+// 1.10.0: sfondo animato delle pagine (shapes.js), scelto dall'amministratore
+const BG_EFFECTS = ['shapes', 'aurora', 'constellation', 'bokeh', 'waves', 'synthwave', 'starfield', 'none'];
+
 function getBrand(db, config) {
   const b = db.getSetting('branding') || {};
   return {
@@ -29,6 +32,7 @@ function getBrand(db, config) {
     theme: ['dark', 'light', 'auto'].includes(b.theme) ? b.theme : 'dark',
     logoUrl: b.logoUrl && (ASSET_URL.test(b.logoUrl) || HTTP_URL.test(b.logoUrl)) ? b.logoUrl : DEFAULT_LOGO,
     faviconUrl: b.faviconUrl && (ASSET_URL.test(b.faviconUrl) || HTTP_URL.test(b.faviconUrl)) ? b.faviconUrl : '',
+    bgEffect: BG_EFFECTS.includes(b.bgEffect) ? b.bgEffect : 'shapes',
   };
 }
 
@@ -129,7 +133,8 @@ function saveCategory(db, category, data) {
       if (!HEX6.test(accent)) throw new Error('Colore non valido (formato #rrggbb)');
       out = { platformName: name, tagline: _str(data.tagline, 80), accentColor: accent,
         theme: ['dark', 'light', 'auto'].includes(data.theme) ? data.theme : 'dark',
-        logoUrl: _url(data.logoUrl, true), faviconUrl: _url(data.faviconUrl, true) };
+        logoUrl: _url(data.logoUrl, true), faviconUrl: _url(data.faviconUrl, true),
+        bgEffect: BG_EFFECTS.includes(data.bgEffect) ? data.bgEffect : 'shapes' };
       break;
     }
     case 'footer':
@@ -315,4 +320,4 @@ document.documentElement.dataset.theme=(t==='light'?'light':'dark');}catch(e){do
   res.send(out);
 }
 
-module.exports = { APP_VERSION, esc, getBrand, getBye, getRoomPolicy, getPublicSettings, saveCategory, sendPage, inkFor, accentFor, accentForEmail, DEFAULT_LOGO };
+module.exports = { BG_EFFECTS, APP_VERSION, esc, getBrand, getBye, getRoomPolicy, getPublicSettings, saveCategory, sendPage, inkFor, accentFor, accentForEmail, DEFAULT_LOGO };

@@ -26,6 +26,9 @@ DEST_TASKS="public/assets/vendor/mediapipe_tasks"
 DEST_THREE="public/assets/vendor/three"
 MOD_FACE="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
 MOD_SEG="https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite"
+# 1.10.0: gesti della mano (alza la mano col palmo) e rilevamento del viso (inquadratura automatica)
+MOD_GEST="https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task"
+MOD_FDET="https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/latest/blaze_face_full_range.tflite"
 CURL=(curl -fsSL --retry 2 --retry-delay 3)
 
 # ── Ultime versioni (solo domande leggere, niente download) ──────────────────
@@ -57,10 +60,14 @@ TASKS_VER=$(risolvi @mediapipe/tasks-vision "${TASKS_VER:-latest}")        || ex
 THREE_VER=$(risolvi three "${THREE_VER:-latest}")                          || exit 1
 ETAG_FACE=$(impronta_modello "$MOD_FACE")                                  || exit 1
 ETAG_SEG=$(impronta_modello "$MOD_SEG")                                    || exit 1
+ETAG_GEST=$(impronta_modello "$MOD_GEST")                                  || exit 1
+ETAG_FDET=$(impronta_modello "$MOD_FDET")                                  || exit 1
 echo "VERSIONE @mediapipe/tasks-vision $TASKS_VER"
 echo "VERSIONE three $THREE_VER"
 echo "VERSIONE face_landmarker.task $ETAG_FACE"
 echo "VERSIONE selfie_segmenter.tflite $ETAG_SEG"
+echo "VERSIONE gesture_recognizer.task $ETAG_GEST"
+echo "VERSIONE blaze_face_full_range.tflite $ETAG_FDET"
 [ "${1:-}" = "--versioni" ] && exit 0
 
 # ── MediaPipe Tasks Vision + modelli ─────────────────────────────────────────
@@ -83,7 +90,10 @@ echo "  wasm: $(printf '%s ' $WASM)"
 "${CURL[@]}" -o "$DEST_TASKS/face_landmarker.task" "$MOD_FACE"
 # separazione persona / sfondo per gli sfondi virtuali (Apache-2.0, ~250 KB)
 "${CURL[@]}" -o "$DEST_TASKS/selfie_segmenter.tflite" "$MOD_SEG"
-echo "  ✓ modelli: face_landmarker.task, selfie_segmenter.tflite"
+# gesti della mano (~8 MB, Apache-2.0) e viso anche da lontano per l'inquadratura automatica (~1 MB, Apache-2.0)
+"${CURL[@]}" -o "$DEST_TASKS/gesture_recognizer.task" "$MOD_GEST"
+"${CURL[@]}" -o "$DEST_TASKS/blaze_face_full_range.tflite" "$MOD_FDET"
+echo "  ✓ modelli: face_landmarker.task, selfie_segmenter.tflite, gesture_recognizer.task, blaze_face_full_range.tflite"
 
 # ── three.js (effetti viso 3D) ───────────────────────────────────────────────
 echo "→ three.js ${THREE_VER} in $DEST_THREE"

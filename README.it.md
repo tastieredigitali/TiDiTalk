@@ -78,6 +78,17 @@ tuo marchio.
   trascinabile o nascosto — solo per te, salvato nel browser
 - Le camere verticali dei telefoni si vedono intere, non tagliate
 
+- **Password della riunione**: si mette quando la pianifichi (anche con il
+  generatore), dall'elenco delle riunioni, dall'API esterna o in diretta dalle
+  Impostazioni nella stanza. Gli ospiti la scrivono per entrare (o aprono un
+  link che la contiene già), gli utenti registrati entrano senza; è nell'email
+  d'invito e nell'evento del calendario, e dopo troppi tentativi sbagliati
+  l'ospite deve aspettare qualche minuto
+- **Riavvio del server senza perdere la chiamata**: quando il server si riavvia
+  (un aggiornamento, `docker compose restart`) tutti vedono *Aggiornamento in
+  corso* e rientrano da soli appena è di nuovo su, gli ospiti senza ripassare
+  dalla sala d'attesa né dalla password
+
 **Presentare**
 - Condivisione schermo con **disegno in diretta** sopra lo schermo condiviso:
   penna, evidenziatore, freccia, riquadro, cerchio, **testo**, **gomma** e
@@ -91,6 +102,15 @@ tuo marchio.
   chi guarda, e la registrazione la mostra allo stesso modo
 - **Registrazione** locale che include disegni e puntatore laser; uscendo dalla
   stanza si aspetta che il file sia salvato
+- **Condividi un video o un audio dal computer**: lo vedono e lo sentono
+  tutti, chi presenta ha play, pausa, salto, volume solo per sé e *Riparti
+  dall'inizio* (per gli audio una scheda con lo spettro in diretta). Dal menu
+  *Presenta ▾* o da Altro
+- **Guardate insieme un video di YouTube**: ognuno lo vede da YouTube nel
+  proprio browser, tutti allo stesso punto (si riallinea ogni pochi secondi,
+  chi entra dopo salta al secondo giusto). Lo comandano chi l'ha condiviso e
+  gli organizzatori, a meno che la regola *Tutti possono comandare il video di
+  YouTube* sia accesa; ognuno ha il suo volume e il suo muto
 
 **Nella stanza**
 - Chat, elenco partecipanti e tasto **Attività** con **sondaggi** (li creano
@@ -175,7 +195,31 @@ tuo marchio.
   muore dopo un cambio dispositivo, viene riaperto senza interrompere la chiamata
 - Qualità della connessione per ogni riquadro con statistiche, risparmio dati;
   condivisione nativa del link d'invito dal telefono
-- Tooltip e scorciatoie da tastiera su ogni comando, guida iniziale facoltativa
+- **File nella chat** di qualsiasi tipo, fino a 1 GB l'uno (10 GB a riunione,
+  tutti e due in `.env`), anteprima delle immagini, trascina e rilascia e barra
+  di avanzamento. I file esistono solo per la riunione: si cancellano quando
+  escono tutti, quando l'organizzatore la chiude, con *Elimina per tutti* e al
+  riavvio del server
+- **Messaggi privati** a una persona (anche *Rispondi in privato* da un
+  messaggio), **Markdown** (grassetto, corsivo, barrato, codice, elenchi,
+  citazioni) e **GIF animate** da una libreria locale (emoji animate Noto,
+  scaricate da `setup-gifs.sh` e aggiornate dall'aggiornamento notturno:
+  nessun servizio esterno), anche sul proprio riquadro
+- **Quiz** nei sondaggi: si segna la risposta giusta, gli ospiti vedono
+  risultati e soluzione solo quando l'organizzatore la rivela, classifica per
+  punti e velocità, esportazione CSV
+- **Volume per persona** dal ⋮ sul suo riquadro (e uno a parte per l'audio
+  della sua presentazione), più un **volume della riunione** per tutti nelle
+  Impostazioni — solo per te, ricordati su questo dispositivo
+- **Inquadratura automatica**: la camera segue il viso, lo tiene al centro e
+  si avvicina un po'; gli altri ricevono l'immagine già inquadrata (MediaPipe,
+  sul tuo dispositivo)
+- **Alza la mano col palmo aperto** verso la camera per un secondo; rifallo
+  per abbassarla (spento di base, nelle Impostazioni)
+- **I video che non vedi vanno in pausa** (fila che scorre, scheda in secondo
+  piano): meno banda e meno processore, ripartono appena tornano in vista
+- **Sfondo della riunione** dietro la griglia: sei preimpostati o una tua
+  immagine, solo per te
 - Tema chiaro e scuro, interfaccia in **italiano, inglese, francese e tedesco**
 
 **Amministrazione**
@@ -184,6 +228,17 @@ tuo marchio.
 - Utenti con ruolo **amministratore** e **organizzatore** — dal pannello o da `.env`
 - Regole delle stanze: sala d'attesa, condivisione schermo ospiti, permessi di disegno, guida,
   cancellazione dell'eco e riduzione rumore di base
+- **Storico della qualità delle chiamate** (Impostazioni → Qualità chiamate):
+  ogni partecipante manda un campione ogni 10 secondi (banda, perdite, jitter,
+  ritardo, diretto o TURN, cosa limita il video); per ogni chiamata un
+  riepilogo per persona, quattro grafici e download CSV / dati grezzi. Si
+  tengono `CALLSTATS_DAYS` giorni (30), `CALLSTATS=0` la spegne
+- **Sfondo animato delle pagine** scelto dall'amministratore (Impostazioni →
+  Brand): forme geometriche, aurora boreale, costellazione, bokeh
+  dell'obiettivo, onde di seta, griglia retrò al neon con sole e montagne,
+  viaggio tra le stelle o niente, con le sfumature ricavate dal colore accento, su tutte le pagine e,
+  più tenue, nella riunione. Leggero: la qualità si adatta da sola al
+  dispositivo
 - API REST esterna per creare riunioni e link ospite da un CRM
 - **Aggiornamenti automatici quotidiani** con email di riepilogo, rollback
   automatico e comandi pronti per tornare indietro
@@ -222,13 +277,14 @@ nano .env        # almeno: SERVER_SECRET, BASE_URL, ANNOUNCED_IP, TURN_*, USERS,
 # 2. Asset di terze parti del browser, sempre all'ultima versione (MediaPipe
 #    Tasks e modelli per effetti viso e sfondi, three.js, RNNoise, dati delle
 #    emoji, font dell'interfaccia, immagini emoji, foto degli sfondi da
-#    Unsplash). L'aggiornamento notturno li tiene aggiornati da solo
+#    Unsplash, GIF della chat). L'aggiornamento notturno li tiene aggiornati da solo
 bash setup-mediapipe.sh
 bash setup-rnnoise.sh
 bash setup-emoji.sh      # serve Node.js, oppure Docker (un container node usa e getta)
 bash setup-fonts.sh
 bash setup-effects.sh
 bash setup-backgrounds.sh
+bash setup-gifs.sh
 
 # 3. Avvio
 docker compose up -d --build
@@ -285,6 +341,12 @@ lettura nel pannello.
 | Condivisione schermo ospiti, disegno per tutti, guida iniziale, cancellazione dell'eco e riduzione rumore di base | Impostazioni → Riunioni |
 | Utenti e password | Impostazioni → Utenti, oppure `USERS` in `.env` |
 | SMTP, TURN, IP, porte, chiavi, API key, aggiornamenti | `.env` |
+| Limiti dei file in chat (`CHAT_FILE_MAX_MB`, `CHAT_FILES_ROOM_MAX_MB`, `CHAT_FILES_MIN_FREE_MB`), storico qualità chiamate (`CALLSTATS`, `CALLSTATS_DAYS`) | `.env` |
+| Sfondo animato delle pagine | Impostazioni → Brand |
+| Chi comanda un video di YouTube condiviso | Impostazioni nella stanza → Stanza |
+| Password della riunione | quando la pianifichi, nell'elenco delle riunioni o nelle Impostazioni nella stanza |
+| File mandati in chat (solo finché dura la riunione) | `data/room-files/` |
+| Campioni della qualità delle chiamate | `data/callstats/` |
 
 ---
 
@@ -328,7 +390,7 @@ Ogni notte `aggiorna-tutto.sh`:
    ritorno all'immagine di prima se non resta su;
    poi gli **asset di terze parti del browser** (`setup-mediapipe.sh`,
    `setup-rnnoise.sh`, `setup-emoji.sh`, `setup-fonts.sh`, `setup-effects.sh`,
-   `setup-backgrounds.sh`): ogni notte chiede le ultime versioni (`--versioni`,
+   `setup-backgrounds.sh`, `setup-gifs.sh`): ogni notte chiede le ultime versioni (`--versioni`,
    poche domande, niente download) e lancia uno script quando è uscita una
    **versione nuova** di MediaPipe, three.js, RNNoise, emojibase, dei font di
    Google, di Twemoji o di un modello (major comprese), quando lo script è
@@ -379,6 +441,9 @@ Attiva se `EXTERNAL_API_KEY` è impostata. La chiave va nell'header `x-api-key`.
 | `POST` | `/api/external/generate-guest-token` | link ospite per una stanza |
 | `POST` | `/api/external/schedule-meeting` | crea una riunione e manda gli inviti |
 | `DELETE` | `/api/external/meeting/:id` | elimina una riunione |
+
+`schedule-meeting` accetta anche una `password` facoltativa (da 4 a 64 caratteri):
+gli ospiti la dovranno scrivere per entrare, e gli inviti la riportano.
 
 `GET /api/health` (senza chiave) restituisce `{ ok, uptime, rooms, peers, version }`
 ed è usato dall'aggiornamento automatico per non riavviare durante una chiamata.
@@ -432,6 +497,19 @@ Mentre disegni: `P` penna, `E` evidenziatore, `A` freccia, `R` riquadro,
   browser con l'audio (`audio ev=play-blocked` = riproduzione bloccata finché
   non tocca lo schermo, `no-data` = flusso senza dati, `consume-error`,
   `sink-error`) e le righe `rejoin` di chi rientra dopo una caduta.
+- **I file grandi in chat si fermano a pochi MB, o dopo circa 1 minuto** — il
+  reverse proxy davanti a Tiditalk ha un suo limite di upload e i suoi
+  timeout. In NPMplus / Nginx Proxy Manager, proxy host → *Advanced*:
+  `client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 3600s; proxy_send_timeout 3600s;`
+  (la dimensione la controlla Tiditalk: `CHAT_FILE_MAX_MB`). I file stanno in
+  `data/`, quindi sul disco serve spazio: sotto `CHAT_FILES_MIN_FREE_MB`
+  liberi i file nuovi vengono rifiutati.
+- **Inquadratura automatica o palmo aperto non fanno niente** — serve WebGL
+  nel browser (accelerazione hardware accesa). Senza si spengono da soli con
+  un avviso.
+- **Un video di YouTube dice che non si può riprodurre qui** — chi l'ha
+  caricato non permette di incorporarlo (errori YouTube 101/150): condividi
+  lo schermo.
 - **Diagnostica dalla console del browser** (organizzatori):
   `tdConnLog('Nome')` cadute ed eventi del microfono di un partecipante,
   `tdMicInfo()` stato reale del tuo microfono,

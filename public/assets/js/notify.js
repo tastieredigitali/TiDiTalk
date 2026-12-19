@@ -183,7 +183,9 @@
     c.text.appendChild(p);
     while (c.text.children.length > 3) c.text.firstElementChild.remove();
   }
-  function send(text) {
+  function send(text, to) {
+    // 1.10.0: risposta a un messaggio privato → privata alla stessa persona
+    if (to) { const s = window._tdSocket; if (s?.connected) { s.emit('chatMessage', { message: text, to }); return true; } return false; }
     // invio della chat già esistente (room.js): passa dal campo della chat e
     // rimette com'era l'eventuale bozza lasciata lì
     const input = document.getElementById('chatInput');
@@ -200,11 +202,14 @@
   }
   function chat(msg) {
     if (!msg || typeof msg.message !== 'string') return;
-    if (msg.type && msg.type !== 'text') return;
+    if (msg.type && !['text', 'gif', 'file'].includes(msg.type)) return;
     const me = window._tdSocket?.id;
     if (msg.peerId && msg.peerId === me) return;
+    // 1.10.0: GIF e file con una parola; i privati col lucchetto (la risposta resta privata)
+    const priv = !!msg.to;
+    msg = Object.assign({}, msg, { message: (priv ? '🔒 ' : '') + (msg.type === 'gif' ? 'GIF' : msg.type === 'file' ? '📎 ' + msg.message : msg.message) });
     const last = cards[cards.length - 1];
-    const prev = cards.find(c => c.kind === 'chat' && c.peerId === msg.peerId);
+    const prev = cards.find(c => c.kind === 'chat' && c.peerId === msg.peerId && !!c.priv === priv); // privati e pubblici in schede diverse
     if (prev && prev === last) {
       addLine(prev, msg.message);
       prev.time.textContent = clock(msg.timestamp);
@@ -214,6 +219,7 @@
     if (prev && !busy(prev)) remove(prev, true);
     else if (prev) { addLine(prev, msg.message); bump(prev); return; }
     const c = card('chat', { peerId: msg.peerId, name: msg.displayName, ts: msg.timestamp });
+    c.priv = priv;
     addLine(c, msg.message);
     c.text.classList.add('tdt-ntf-open');
     c.text.setAttribute('role', 'button');
@@ -230,7 +236,7 @@
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const v = input.value.trim(); if (!v) return;
-      if (!send(v)) return;
+      if (!send(v, c.priv ? msg.peerId : null)) return;
       input.value = '';
       addLine(c, v, true);
       input.blur();

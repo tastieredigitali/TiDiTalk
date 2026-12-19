@@ -66,7 +66,8 @@
   // ── Finestrella ──────────────────────────────────────────────────────────
   function place(box, tile) {
     if (mode !== 'pip') { box.style.left = box.style.top = ''; return; }
-    const W = tile.clientWidth, H = tile.clientHeight;
+    const W = tile.clientWidth, bar = tile.querySelector(':scope > .tdt-ms-bar'); // 1.10.0: sopra i comandi del video condiviso
+    const H = tile.clientHeight - (bar ? bar.offsetHeight + 10 : 0);
     const bw = box.offsetWidth, bh = box.offsetHeight, m = 10;
     let x, y;
     if (pos) { x = pos.x * W; y = pos.y * H; }

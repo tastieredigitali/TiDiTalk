@@ -73,6 +73,12 @@
     row.appendChild(el('span', 'tdt-rbar-sep', { 'aria-hidden': 'true' }));
     const tb = el('button', 'tdt-rbar-btn tdt-rbar-tone', { type: 'button', 'aria-label': T('Tonalità della pelle'), 'data-tip': T('Tonalità della pelle'), 'aria-expanded': 'false' });
     row.appendChild(tb);
+    // 1.10.0: GIF animata sul proprio riquadro (gifs.js)
+    if (window.TdtGif) {
+      const gb = el('button', 'tdt-rbar-btn tdt-rbar-gif', { type: 'button', 'aria-label': T('GIF sul tuo riquadro'), 'data-tip': T('GIF sul tuo riquadro'), 'aria-expanded': 'false', translate: 'no' });
+      gb.textContent = 'GIF';
+      row.appendChild(gb);
+    }
     const plus = el('button', 'tdt-rbar-btn tdt-rbar-plus', { type: 'button', 'aria-label': T('Tutte le emoji'), 'data-tip': T('Tutte le emoji'), 'aria-expanded': 'false' });
     plus.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
     row.appendChild(plus);
@@ -94,7 +100,12 @@
       if (b.dataset.emoji) { send(withTone(b.dataset.emoji, !!b.dataset.toned)); pulse(b); return; }
       if (b.dataset.tone != null) { setTone(+b.dataset.tone); toneRow.classList.add('hidden'); tb.setAttribute('aria-expanded', 'false'); return; }
       if (b === tb) { const open = toneRow.classList.toggle('hidden') === false; tb.setAttribute('aria-expanded', String(open)); return; }
-      if (b === plus) { togglePanel(); }
+      if (b === plus) { togglePanel(); return; }
+      if (b.classList.contains('tdt-rbar-gif')) {
+        if (window.TdtGif.isOpen()) { window.TdtGif.close(); return; }
+        closePanel();
+        window.TdtGif.open(b, { title: 'GIF sul tuo riquadro', onPick: (code) => socket?.emit('gifReaction', { gif: code }) });
+      }
     });
     paintTone();
   }
@@ -367,7 +378,7 @@
     b.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
     document.addEventListener('click', (e) => {
       if (!isOpen()) return;
-      if (e.target.closest('.tdt-rbar, .tdt-epick, #btnReactions')) return;
+      if (e.target.closest('.tdt-rbar, .tdt-epick, .tdt-gpick, #btnReactions')) return;
       close();
     });
     document.addEventListener('keydown', (e) => {

@@ -106,6 +106,9 @@ function install(app, { generateGuestToken, config, db }) {
             }
 
             const expDays = Math.min(Math.max(parseInt(b.expDays) || 3650, 1), 3650);
+            // 1.10.0: password della stanza (facoltativa, da 4 a 64 caratteri)
+            const password = require('./roompass').clean(b.password);
+            if (password === null) return res.status(400).json({ error: 'password non valida (da 4 a 64 caratteri)' });
 
             const crypto = require('crypto');
             const meetId = crypto.randomUUID ? crypto.randomUUID() :
@@ -125,6 +128,7 @@ function install(app, { generateGuestToken, config, db }) {
                 notes,
                 guest_token: guestToken,
             });
+            if (password) db.setRoomPassword(roomId, password, createdBy);
             const publicBase = PUBLIC_URL.replace(/\/+$/, '');
             const guestUrl = `${publicBase}/join/${guestToken}`;
             const hostUrl = `${publicBase}/room/${roomId}`;
@@ -132,7 +136,7 @@ function install(app, { generateGuestToken, config, db }) {
             console.log(`[external-api] Meeting pianificato id=${meetId} room=${roomId} scheduled=${scheduledDate.toISOString()}`);
 
             return res.json({
-                meeting, roomId, guestToken, guestUrl, hostUrl,
+                meeting, roomId, guestToken, guestUrl, hostUrl, password: password || undefined,
                 expDays,
                 expiresAt: new Date(Date.now() + expDays * 86400 * 1000).toISOString(),
             });
@@ -150,14 +154,16 @@ function install(app, { generateGuestToken, config, db }) {
             const id = req.params.id;
             // Prima leggo il record per ottenere il created_by reale
             // (così funziona qualsiasi sia il creatore, non solo 'external')
-            let createdBy = 'external';
+            let createdBy = 'external', roomOf = '';
             try {
                 if (typeof db.getMeeting === 'function') {
                     const m = db.getMeeting(id);
                     if (m && m.created_by) createdBy = m.created_by;
+                    if (m) roomOf = m.room_id;
                 }
             } catch (e) { }
             const ok = db.deleteMeeting(id, createdBy);
+            if (ok && roomOf && !db.getMeetingByRoomId(roomOf)) db.setRoomPassword(roomOf, ''); // 1.10.0
             console.log(`[external-api] Meeting eliminato id=${id} created_by=${createdBy} ok=${ok}`);
             if (!ok) return res.status(404).json({ error: 'Meeting non trovato o già eliminato' });
             return res.json({ ok: true });

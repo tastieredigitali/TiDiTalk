@@ -366,6 +366,7 @@ const rlStmt = {
      WHERE u.username = ? AND u.hidden = 0
      ORDER BY l.started_at DESC LIMIT ?`),
   hide: db.prepare(`UPDATE room_log_users SET hidden = 1 WHERE log_id = ? AND username = ?`),
+  byId: db.prepare(`SELECT id, room_id AS roomId, host_name AS hostName, started_at AS startedAt, ended_at AS endedAt, participants FROM room_log WHERE id = ?`),
   prune: db.prepare(`DELETE FROM room_log WHERE started_at < ?`),
 };
 // al riavvio del server le righe rimaste aperte (crash, deploy) si chiudono
@@ -400,12 +401,48 @@ function recentRooms(username, limit = 12) {
     });
   } catch (_) { return []; }
 }
+// 1.10.0: una riunione del registro (per le statistiche di qualità)
+function getRoomLog(logId) {
+  try {
+    const r = rlStmt.byId.get(logId);
+    if (!r) return null;
+    let participants = []; try { participants = JSON.parse(r.participants || '[]'); } catch (_) { }
+    return { ...r, participants };
+  } catch (_) { return null; }
+}
 function hideRecentRoom(logId, username) {
   try { return rlStmt.hide.run(logId, String(username).toLowerCase()).changes > 0; } catch (_) { return false; }
 }
 
+// ─── 1.10.0: password della stanza ───────────────────────────────────────────
+// shortcut: è un codice da dare agli invitati (come quello di Zoom), non una
+// password personale: si tiene in chiaro per poterla rimostrare agli
+// organizzatori e scriverla negli inviti. Mai mandata agli ospiti.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS room_passwords (
+    room_id    TEXT PRIMARY KEY,
+    password   TEXT NOT NULL,
+    set_by     TEXT DEFAULT '',
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+`);
+const rpStmt = {
+  get: db.prepare(`SELECT password FROM room_passwords WHERE room_id = ?`),
+  set: db.prepare(`INSERT INTO room_passwords (room_id, password, set_by, updated_at) VALUES (?, ?, ?, unixepoch())
+    ON CONFLICT(room_id) DO UPDATE SET password = excluded.password, set_by = excluded.set_by, updated_at = unixepoch()`),
+  del: db.prepare(`DELETE FROM room_passwords WHERE room_id = ?`),
+};
+function getRoomPassword(roomId) {
+  try { return rpStmt.get.get(String(roomId))?.password || ''; } catch (_) { return ''; }
+}
+function setRoomPassword(roomId, password, by = '') {
+  if (password) rpStmt.set.run(String(roomId).slice(0, 64), String(password), String(by).slice(0, 64));
+  else rpStmt.del.run(String(roomId));
+}
+
 module.exports = {
-  startRoomLog, setRoomLogHost, addRoomLogUser, touchRoomLog, endRoomLog, recentRooms, hideRecentRoom,
+  getRoomPassword, setRoomPassword,
+  startRoomLog, setRoomLogHost, addRoomLogUser, touchRoomLog, endRoomLog, recentRooms, hideRecentRoom, getRoomLog,
   addFeedback, listFeedback, deleteFeedback,
   createMeeting, getMeeting, getMeetingByRoomId, getMeetings, getAllMeetings, deleteMeeting, updateMeeting, setMeetingGuestToken,
   getSetting, setSetting, getAllSettings,

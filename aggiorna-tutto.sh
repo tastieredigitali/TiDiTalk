@@ -25,9 +25,10 @@
 #   5. stesso giro per coturn: riavvio solo se l'immagine è cambiata, controllo che resti
 #      su, altrimenti torna all'immagine di prima;
 #   6. asset di terze parti del browser (MediaPipe, three.js, RNNoise, emoji, font, Twemoji,
-#      foto): ogni notte chiede le ultime versioni (setup-*.sh --versioni, niente download) e
-#      lancia setup-mediapipe.sh, setup-rnnoise.sh, setup-emoji.sh, setup-fonts.sh,
-#      setup-effects.sh o setup-backgrounds.sh quando è uscita una versione nuova (major
+#      foto, GIF della chat): ogni notte chiede le ultime versioni (setup-*.sh --versioni,
+#      niente download) e lancia setup-mediapipe.sh, setup-rnnoise.sh, setup-emoji.sh,
+#      setup-fonts.sh, setup-effects.sh, setup-backgrounds.sh o setup-gifs.sh (1.10.0: la
+#      libreria locale delle GIF, emoji animate Noto) quando è uscita una versione nuova (major
 #      comprese, dalla 1.9.1), lo script è cambiato (es. dopo uno zip) o manca uno dei file
 #      che aveva scaricato. Scaricano in una cartella temporanea e i file veri si
 #      sostituiscono solo se è andato tutto bene (niente sfondi o effetti rotti se una CDN
@@ -692,7 +693,7 @@ aggiorna_asset() {   # $1 script setup-*.sh
   fi
   return 0
 }
-for sc in setup-mediapipe.sh setup-rnnoise.sh setup-emoji.sh setup-fonts.sh setup-effects.sh setup-backgrounds.sh; do
+for sc in setup-mediapipe.sh setup-rnnoise.sh setup-emoji.sh setup-fonts.sh setup-effects.sh setup-backgrounds.sh setup-gifs.sh; do
   [[ -f "$sc" ]] && aggiorna_asset "$sc"
 done
 

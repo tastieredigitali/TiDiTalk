@@ -1,5 +1,124 @@
 # Changelog
 
+## 1.10.0
+
+The biggest update since 1.0: files, private messages, Markdown and GIFs in the
+chat, a video or a YouTube video watched together, quizzes, per-person volume,
+auto framing, the open palm to raise the hand, a meeting password, a restart
+that doesn't drop the call, a call quality history and animated page
+backgrounds chosen by the admin.
+
+### Added
+- **Files in the chat**: any type, up to 1 GB each and 10 GB per meeting
+  (`CHAT_FILE_MAX_MB`, `CHAT_FILES_ROOM_MAX_MB`), drag and drop, a queue with a
+  progress bar and *Cancel*, image previews. The server asks first whether a
+  file fits (size, meeting total, free disk above `CHAT_FILES_MIN_FREE_MB`)
+  so a refused file is not uploaded for nothing. Files are streamed to
+  `data/room-files/<room>/` and exist only for the meeting: deleted when
+  everyone leaves, when the host ends it, on *Delete for everyone* and at every
+  start of the server. Downloads need the meeting's key, are never cached
+  (`Cache-Control: no-store`) and SVG/HTML are download-only
+- **Private messages** to one person (*To: Everyone ▾* above the message box,
+  or *Reply privately* on a message), marked as private for sender and
+  recipient only; if the recipient leaves you go back to writing to everyone
+- **Markdown in the chat**: bold, italic, strikethrough, inline code and code
+  blocks, lists, quotes, links. The message box is now multi-line: Enter
+  sends, Shift+Enter starts a new line
+- **GIFs** from a local library: ~900 Noto animated emoji in categories with a
+  search box, sent in the chat or shown on your tile. `setup-gifs.sh` downloads
+  them with lottie-web (`lottie_light`) into `public/assets/vendor/gifs/`; the
+  nightly update keeps them up to date. No external GIF service
+- **Share a video or audio file**: *Present ▾* → *Video or audio from your
+  computer*. Everyone sees and hears it; the presenter has play, pause, seek,
+  a volume just for them and *Start over*. Audio files get a card with a live
+  spectrum. It goes out like a screen share (recordings include it)
+- **Watch a YouTube video together**: *Present ▾* → *YouTube video*. Each
+  browser plays it from youtube-nocookie.com, kept at the same point by the
+  server (drift correction every 3 seconds, late joiners jump to the right
+  second). Only whoever shared it and the hosts control it, unless the new room
+  rule *Everyone can control the YouTube video* is on. Volume and mute for each
+  person; a *Tap to hear the sound* button where the browser blocks autoplay;
+  clear messages for videos that can't be embedded
+- **Quizzes** in the polls: mark the right answer, guests see results and
+  solution only when the host presses *Reveal the answer*, everyone sees
+  whether they got it right, a leaderboard by points and then speed, CSV export
+- **Volume per person** from the ⋮ on their tile, a separate one for the audio
+  of their presentation, and a **meeting volume** in Settings → Audio & video.
+  Only for you, remembered on this device
+- **Auto framing** (Settings → Audio & video): MediaPipe's face detector (full
+  range model) follows your face and the others get the framed picture; works
+  with virtual backgrounds and survives camera off/on
+- **Raise your hand with an open palm** (Settings → Audio & video, off by
+  default): MediaPipe's gesture recognizer, a progress ring on your tile, do it
+  again to lower it
+- **Pause videos you can't see** (Settings → Appearance, on): tiles out of
+  view and a tab in the background stop receiving video until they're visible
+  again. Not while recording or in the floating window
+- **Meeting background** behind the grid (Settings → Appearance): aurora,
+  sunset, ocean, forest, starry night, sand or your own image
+- **Meeting password**: when scheduling (with a generator), from the meetings
+  list (*Add a password* / *Change password*), from the external API
+  (`password` in `schedule-meeting`) and live from Settings → Room. Guests type
+  it in a dialog or open a link with `#pwd=`; registered users join without it.
+  It's in the invitation email (text, HTML and calendar event) and in *Copy
+  link and password*. Too many wrong attempts lock the guest out for a while
+- **Restart without dropping the call**: on SIGTERM the server tells everyone;
+  they see *Update in progress* and rejoin by themselves as soon as it's back,
+  guests without the waiting room or the password (signed ticket valid for
+  15 minutes after the restart)
+- **Call quality history** (Settings → Call quality, admins): every
+  participant sends a sample every 10 seconds (received and sent kbit/s per
+  kind, loss, jitter, round-trip delay, direct or TURN, protocol, what limits
+  the video). Per call: a summary per person with a quality badge, four charts
+  with tooltip, CSV and raw JSONL downloads. Kept `CALLSTATS_DAYS` days (30) in
+  `data/callstats/`; `CALLSTATS=0` turns collection off
+- **Animated page background** (Settings → Branding, admins), on every page
+  and, softer, in the meeting; a click previews it behind the settings, *Save*
+  applies it everywhere. Every gradient is built from the accent colour (nearby
+  tones, lighter and darker: an orange accent gives orange-amber-red lights, a
+  teal one teal-blue-green, a grey one stays grey) and changing the colour in
+  Settings recolours the backgrounds at once:
+  - *Geometric shapes* (as before)
+  - *Aurora*: northern-lights curtains with soft rays over a starry sky
+  - *Constellation*: stars on three depths linked by lines, nebulae, the
+    mouse pulls them in, cross flares on the nearest, shooting stars
+  - *Bokeh*: out-of-focus lens lights (round and hexagonal) whose focus
+    breathes, a light leak and floating dust
+  - *Waves*: silk ribbons of many threads twisting, with sparks running on them
+  - *Retro grid*: neon floor, striped sun with its halo, mountains, shooting stars
+  - *Journey through the stars*: coloured trails, nebulae and a hyperspace jump
+    every now and then
+  - *None*
+  Kept light: big soft lights are drawn on a small canvas the browser scales
+  up, sprites are drawn once, aurora and waves run at 30 fps, no gradients or
+  additive blending on strokes. Quality starts lower on weak devices and in
+  the meeting and drops by itself if the device struggles (it comes back when
+  there's room). Measured without a GPU, every effect costs about as much as the
+  old shapes or less
+
+### Changed
+- *Present* has a ▾ next to it with screen, video file and YouTube; the same
+  items are in *More*
+- `setup-mediapipe.sh` also downloads `gesture_recognizer.task` and
+  `blaze_face_full_range.tflite` (and reports their versions to the nightly
+  update)
+- `aggiorna-tutto.sh` runs `setup-gifs.sh` like the other asset scripts
+- The server no longer cuts requests after 5 minutes (`requestTimeout = 0`), so
+  a large file on a slow line finishes; an upload that sends nothing for
+  2 minutes is dropped
+- 251 new strings in English, French and German
+
+### Updating
+- Code in `server/` and the translations changed: copy the patch and run
+  `docker compose up -d --build` (or let the nightly update do it)
+- New assets: `bash setup-gifs.sh` and `bash setup-mediapipe.sh` (the nightly
+  update runs both by itself, since the scripts changed)
+- Optional `.env` values: `CHAT_FILE_MAX_MB`, `CHAT_FILES_ROOM_MAX_MB`,
+  `CHAT_FILES_MIN_FREE_MB`, `CALLSTATS`, `CALLSTATS_DAYS` (defaults are fine)
+- Behind NPMplus / Nginx Proxy Manager, for large chat files: proxy host →
+  *Advanced* → `client_max_body_size 0; proxy_request_buffering off;
+  proxy_read_timeout 3600s; proxy_send_timeout 3600s;`
+
 ## 1.9.3
 
 The repository moved to the tastieredigitali organization.

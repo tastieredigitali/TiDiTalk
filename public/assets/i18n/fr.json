@@ -2946,5 +2946,11 @@
   "banda": "bande passante",
   "immagine": "image",
   "A:": "À :",
-  "Inviato": "Envoyé"
+  "Inviato": "Envoyé",
+  "Premi Presenta, poi nella finestra del browser scegli cosa mostrare: una scheda, una finestra o lo schermo intero. Con la freccina accanto puoi far vedere a tutti un video o un audio dal computer, o guardare insieme un video di YouTube. Per smettere, premi di nuovo.": "Appuyez sur Présenter, puis choisissez un onglet, une fenêtre ou l’écran entier. Avec la flèche à côté, vous pouvez montrer à tous une vidéo ou un audio de l’ordinateur, ou regarder ensemble une vidéo YouTube. Appuyez à nouveau pour arrêter.",
+  "Scrivi a tutti o in privato a una persona (scegli in «A:» sopra il messaggio), manda file di ogni tipo con 📎 e GIF animate. Invio manda, Maiusc+Invio va a capo, **grassetto** e *corsivo* si scrivono così. I file restano solo finché dura la riunione.": "Écrivez à tous ou en privé à une personne (choisissez dans « À : » au-dessus du message), envoyez des fichiers de tout type avec 📎 et des GIF animés. Entrée envoie, Maj+Entrée va à la ligne, **gras** et *italique* s’écrivent ainsi. Les fichiers ne durent que le temps de la réunion.",
+  "↵ Invio": "↵ Entrée",
+  "Maiusc + ↵ Invio": "Maj + ↵ Entrée",
+  "Nella chat: manda il messaggio": "Dans la discussion : envoyer le message",
+  "Nella chat: va a capo": "Dans la discussion : aller à la ligne"
 }

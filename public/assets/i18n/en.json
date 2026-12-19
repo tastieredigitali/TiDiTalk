@@ -2946,5 +2946,11 @@
   "banda": "bandwidth",
   "immagine": "image",
   "A:": "To:",
-  "Inviato": "Sent"
+  "Inviato": "Sent",
+  "Premi Presenta, poi nella finestra del browser scegli cosa mostrare: una scheda, una finestra o lo schermo intero. Con la freccina accanto puoi far vedere a tutti un video o un audio dal computer, o guardare insieme un video di YouTube. Per smettere, premi di nuovo.": "Press Present, then choose a tab, window or full screen in the browser dialog. With the arrow next to it you can show everyone a video or audio from your computer, or watch a YouTube video together. Press again to stop.",
+  "Scrivi a tutti o in privato a una persona (scegli in «A:» sopra il messaggio), manda file di ogni tipo con 📎 e GIF animate. Invio manda, Maiusc+Invio va a capo, **grassetto** e *corsivo* si scrivono così. I file restano solo finché dura la riunione.": "Write to everyone or privately to one person (choose in “To:” above the message), send files of any kind with 📎 and animated GIFs. Enter sends, Shift+Enter starts a new line, **bold** and *italic* are written like this. Files last only as long as the meeting.",
+  "↵ Invio": "↵ Enter",
+  "Maiusc + ↵ Invio": "Shift + ↵ Enter",
+  "Nella chat: manda il messaggio": "In the chat: send the message",
+  "Nella chat: va a capo": "In the chat: new line"
 }

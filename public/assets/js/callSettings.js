@@ -380,7 +380,7 @@
 
   // ── Scorciatoie ──────────────────────────────────────────────────────────
   function renderKeys(body) {
-    const K = [['M', 'Microfono on/off'], ['A', 'Casse on/off (senti o silenzia gli altri)'], ['V', 'Videocamera on/off'], ['S', 'Condividi lo schermo'], ['D', 'Disegna sullo schermo condiviso'], ['H', 'Alza / abbassa la mano'], ['C', 'Apri / chiudi la chat'], ['U', 'Apri / chiudi Persone'], ['Spazio (tieni premuto)', 'Parla mentre sei muto (push-to-talk)'], ['Esc', 'Chiudi pannelli e finestre']];
+    const K = [['M', 'Microfono on/off'], ['A', 'Casse on/off (senti o silenzia gli altri)'], ['V', 'Videocamera on/off'], ['S', 'Condividi lo schermo'], ['D', 'Disegna sullo schermo condiviso'], ['H', 'Alza / abbassa la mano'], ['C', 'Apri / chiudi la chat'], ['↵ Invio', 'Nella chat: manda il messaggio'], ['Maiusc + ↵ Invio', 'Nella chat: va a capo'], ['U', 'Apri / chiudi Persone'], ['Spazio (tieni premuto)', 'Parla mentre sei muto (push-to-talk)'], ['Esc', 'Chiudi pannelli e finestre']];
     body.innerHTML = `<div class="cs-group"><table class="cs-keys">${K.map(([k, d]) => `<tr><td><kbd>${k}</kbd></td><td>${T(d)}</td></tr>`).join('')}</table><small class="cs-hint">${T('Le scorciatoie non scattano mentre scrivi in chat o in un campo di testo.')}</small></div>`;
   }
 

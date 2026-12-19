@@ -5069,9 +5069,11 @@ function startTour(force) {
   // Parte da sola SOLO se l'interruttore è acceso in Impostazioni → Riunioni.
   // Resta sempre richiamabile a mano con il "?" in alto.
   if (!force && pol.tour !== true) return;
+  const chatEl = document.getElementById('b183ChatFab')?.getClientRects().length ? '#b183ChatFab' : '#btnChat'; // sul telefono la chat è il tasto tondo
   window.TdtTour.start([
     { el: '#btnMic', title: 'Microfono e videocamera', text: 'Accendili o spegnili da qui. La freccina accanto serve a scegliere un altro microfono, altoparlante o videocamera. Scorciatoie: M e V.' },
-    { el: '#btnScreen', title: 'Presenta il tuo schermo', text: 'Premi Presenta, poi nella finestra del browser scegli cosa mostrare: una scheda, una finestra o lo schermo intero. Per smettere, premi di nuovo.' },
+    { el: '#btnScreen', title: 'Presenta il tuo schermo', text: 'Premi Presenta, poi nella finestra del browser scegli cosa mostrare: una scheda, una finestra o lo schermo intero. Con la freccina accanto puoi far vedere a tutti un video o un audio dal computer, o guardare insieme un video di YouTube. Per smettere, premi di nuovo.' },
+    { el: chatEl, title: 'Chat', text: 'Scrivi a tutti o in privato a una persona (scegli in «A:» sopra il messaggio), manda file di ogni tipo con 📎 e GIF animate. Invio manda, Maiusc+Invio va a capo, **grassetto** e *corsivo* si scrivono così. I file restano solo finché dura la riunione.' },
     { el: '#btnAnnotate:not(.hidden), #btnMore', title: 'Disegna e indica', text: 'Quando qualcuno presenta compare Disegna: penna, evidenziatore, frecce e puntatore laser visibili a tutti. In Altro trovi lo sfondo virtuale e gli effetti viso.' },
     { el: '#btnLeave', title: 'Uscire', text: 'Quando hai finito, esci da qui. Puoi rivedere questa guida con il ? in alto.' },
   ], { force });

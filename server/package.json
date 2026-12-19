@@ -1,6 +1,6 @@
 {
   "name": "tiditalk",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "description": "Tiditalk — self-hosted video meetings (mediasoup SFU)",
   "main": "index.js",
   "engines": {

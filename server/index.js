@@ -306,7 +306,7 @@ app.post('/api/auth/change-password', authMiddleware, async (req, res) => {
     if (String(new_password).length < 8) return res.status(400).json({ error: 'Password troppo corta (min 8 caratteri)' });
     if (_envLocked(req.user.username)) return res.status(409).json({ error: 'Utente gestito da .env (USERS_MODE=sync): cambia la password lì' });
     const result = await verifyUserPassword(req.user.username, old_password);
-    if (!result) return res.status(401).json({ error: 'Password attuale errata' });
+    if (!result) return res.status(400).json({ error: 'Password attuale errata' }); // 400, non 401: il 401 nel browser vuol dire «sessione scaduta» e butta fuori
     db.updateUser(req.user.username, { passwordHash: await bcrypt.hash(String(new_password), 12) });
     res.json({ ok: true });
   } catch (e) {

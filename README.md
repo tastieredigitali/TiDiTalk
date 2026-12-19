@@ -297,7 +297,7 @@ from **Settings**.
 | Role | Can |
 |------|-----|
 | **admin** | everything, including Settings and user management |
-| **host** | create, schedule and run meetings |
+| **host** | create, schedule and run meetings; no Settings |
 | guest | join through an invitation link, no account |
 
 **From `.env`** — created at startup if missing:
@@ -310,7 +310,10 @@ USERS_MODE=create   # or "sync": .env becomes the source of truth
 Passwords can also be bcrypt hashes (`$2b$...`; inside a compose env file write
 `$` as `$$`). With `USERS_MODE=sync` those users are read-only in the panel.
 
-**From the panel** — Settings → Users.
+**From the panel** — Settings → Users: *Make host* / *Make administrator* switches the
+role (with `USERS_MODE=create` this also works for users that came from `.env`,
+and the change stays after a restart; write the same role in `.env` too, so a
+fresh database recreates them right). At least one admin always stays.
 
 ---
 
@@ -437,6 +440,8 @@ is used by the updater to avoid restarting during a call.
 `C` chat · `U` people · hold `Space` while muted to talk (push-to-talk).
 While drawing: `P` pen, `E` highlighter, `A` arrow, `R` rectangle, `O` circle,
 `T` text, `X` eraser, `L` laser, `Ctrl+Z` undo, `Esc` exit.
+In the chat: `Enter` sends, `Shift+Enter` starts a new line; Markdown works:
+`**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` ``, lists and `>` quotes.
 
 ---
 

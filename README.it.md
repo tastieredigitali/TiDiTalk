@@ -315,7 +315,7 @@ da **Impostazioni**.
 | Ruolo | Può |
 |-------|-----|
 | **admin** | tutto, comprese Impostazioni e gestione utenti |
-| **host** | creare, pianificare e condurre riunioni |
+| **host** | creare, pianificare e condurre riunioni; niente Impostazioni |
 | ospite | entrare da un link d'invito, senza account |
 
 **Da `.env`** — creati all'avvio se mancano:
@@ -329,7 +329,11 @@ Le password possono essere anche hash bcrypt (`$2b$...`; dentro un env file di
 compose il `$` si scrive `$$`). Con `USERS_MODE=sync` quegli utenti sono in sola
 lettura nel pannello.
 
-**Dal pannello** — Impostazioni → Utenti.
+**Dal pannello** — Impostazioni → Utenti: *Rendi organizzatore* / *Rendi
+amministratore* cambia il ruolo (con `USERS_MODE=create` vale anche per gli
+utenti arrivati da `.env`, e il cambio resta dopo un riavvio; scrivi lo stesso
+ruolo anche nel `.env`, così un database nuovo li ricrea giusti). Resta sempre
+almeno un amministratore.
 
 ---
 
@@ -456,6 +460,8 @@ ed è usato dall'aggiornamento automatico per non riavviare durante una chiamata
 `C` chat · `U` persone · `Spazio` tenuto premuto da muto per parlare (push-to-talk).
 Mentre disegni: `P` penna, `E` evidenziatore, `A` freccia, `R` riquadro,
 `O` cerchio, `T` testo, `X` gomma, `L` laser, `Ctrl+Z` annulla, `Esc` esci.
+Nella chat: `Invio` manda, `Maiusc+Invio` va a capo; funziona il Markdown:
+`**grassetto**`, `*corsivo*`, `~~barrato~~`, `` `codice` ``, elenchi e citazioni con `>`.
 
 ---
 

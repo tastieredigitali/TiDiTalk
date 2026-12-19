@@ -130,6 +130,61 @@
     win[name]=function(message,...args){ return original(translate(message),...args); };
   }
   document.documentElement.lang=locale;
+  // Con il mouse si apre un menu fatto da noi al posto della tendina nativa del <select>
+  // (su Windows esce grigia col bordo bianco, fuori tema). Il <select> resta: tastiera,
+  // lettori di schermo e telefoni (lì il selettore nativo del sistema va benissimo).
+  function customMenu(bar,label,select) {
+    if (!win.matchMedia || !win.matchMedia('(pointer: fine)').matches) return;
+    let menu=null;
+    const codes={auto:'A',it:'IT',en:'EN',fr:'FR',de:'DE'};
+    const onDown=e=>{ if(menu && !menu.contains(e.target) && !bar.contains(e.target)) close(false); };
+    const onWin=e=>{ if(e.type==='scroll' && menu && menu.contains(e.target)) return; close(false); };
+    function close(focus) {
+      if(!menu) return;
+      menu.remove(); menu=null; bar.classList.remove('is-open'); select.setAttribute('aria-expanded','false');
+      document.removeEventListener('pointerdown',onDown,true); win.removeEventListener('resize',onWin); win.removeEventListener('scroll',onWin,true);
+      if(focus) select.focus();
+    }
+    function pick(value) { close(true); if(value!==preference){ select.value=value; setLanguage(value); } }
+    function open(byKeyboard) {
+      if(menu) { close(true); return; }
+      menu=document.createElement('div'); menu.className='language-switcher__menu'; menu.setAttribute('role','listbox'); menu.setAttribute('translate','no');
+      menu.setAttribute('aria-label',select.getAttribute('aria-label')||'Language');
+      for(const o of select.options) {
+        const b=document.createElement('button'); b.type='button'; b.className='language-switcher__opt'; b.setAttribute('role','option');
+        const on=o.value===preference; b.setAttribute('aria-selected',String(on)); if(on) b.classList.add('is-on');
+        const code=document.createElement('span'); code.className='language-switcher__code'; code.textContent=codes[o.value]||o.value.toUpperCase();
+        const name=document.createElement('span'); name.className='language-switcher__name'; name.textContent=o.textContent;
+        const check=document.createElement('span'); check.className='language-switcher__check'; check.setAttribute('aria-hidden','true');
+        b.append(code,name,check); b.addEventListener('click',()=>pick(o.value)); menu.append(b);
+      }
+      menu.addEventListener('keydown',e=>{
+        const items=[...menu.querySelectorAll('.language-switcher__opt')];
+        let i=items.indexOf(document.activeElement); if(i<0) i=Math.max(0,items.findIndex(b=>b.classList.contains('is-on')))-(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0);
+        if(e.key==='ArrowDown'){ e.preventDefault(); items[(i+1)%items.length].focus(); }
+        else if(e.key==='ArrowUp'){ e.preventDefault(); items[(i-1+items.length)%items.length].focus(); }
+        else if(e.key==='Home'){ e.preventDefault(); items[0].focus(); }
+        else if(e.key==='End'){ e.preventDefault(); items[items.length-1].focus(); }
+        else if(e.key==='Escape'){ e.preventDefault(); close(true); }
+        else if(e.key==='Tab') close(false);
+      });
+      document.body.append(menu);
+      const r=bar.getBoundingClientRect();
+      menu.style.minWidth=Math.round(r.width)+'px';
+      const mw=menu.offsetWidth, mh=menu.offsetHeight, below=r.bottom+6+mh<=win.innerHeight-8;
+      menu.style.top=Math.round(below ? r.bottom+6 : Math.max(8,r.top-6-mh))+'px';
+      menu.style.left=Math.round(Math.max(8,Math.min(win.innerWidth-mw-8,r.right-mw)))+'px';
+      if(!below) menu.classList.add('is-up');
+      bar.classList.add('is-open'); select.setAttribute('aria-expanded','true');
+      // da tastiera il fuoco va sulla lingua scelta; col mouse sul menu (frecce comunque attive, niente anello)
+      if(byKeyboard) (menu.querySelector('.is-on')||menu.firstChild).focus(); else { menu.tabIndex=-1; menu.focus({preventScroll:true}); }
+      document.addEventListener('pointerdown',onDown,true); win.addEventListener('resize',onWin); win.addEventListener('scroll',onWin,true);
+    }
+    select.setAttribute('aria-haspopup','listbox'); select.setAttribute('aria-expanded','false');
+    select.addEventListener('mousedown',e=>{ if(e.button!==0) return; e.preventDefault(); select.focus(); open(false); });
+    select.addEventListener('keydown',e=>{ if([' ','Enter','ArrowDown','ArrowUp','F4'].includes(e.key)){ e.preventDefault(); open(true); } });
+    label.addEventListener('click',e=>{ e.preventDefault(); open(false); });
+  }
   function boot() {
     const bar=document.createElement('div'); bar.id='language-switcher'; bar.setAttribute('translate','no');
     const label=document.createElement('label'); label.htmlFor='language-select'; label.className='language-switcher__icon'; label.textContent='🌐';
@@ -139,6 +194,7 @@
     }
     select.addEventListener('change',()=>setLanguage(select.value));
     bar.append(label,select);
+    customMenu(bar,label,select);
     // Keep the language selector inside the real application navigation when available.
     // This avoids a detached strip above the UI in the room UI.
     const project=document.documentElement.dataset.project || '';

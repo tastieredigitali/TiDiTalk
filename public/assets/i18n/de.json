@@ -2946,5 +2946,11 @@
   "banda": "Bandbreite",
   "immagine": "Bild",
   "A:": "An:",
-  "Inviato": "Gesendet"
+  "Inviato": "Gesendet",
+  "Premi Presenta, poi nella finestra del browser scegli cosa mostrare: una scheda, una finestra o lo schermo intero. Con la freccina accanto puoi far vedere a tutti un video o un audio dal computer, o guardare insieme un video di YouTube. Per smettere, premi di nuovo.": "Präsentieren drücken und Tab, Fenster oder Bildschirm wählen. Mit dem Pfeil daneben kannst du allen ein Video oder Audio vom Computer zeigen oder gemeinsam ein YouTube-Video ansehen. Erneut drücken zum Beenden.",
+  "Scrivi a tutti o in privato a una persona (scegli in «A:» sopra il messaggio), manda file di ogni tipo con 📎 e GIF animate. Invio manda, Maiusc+Invio va a capo, **grassetto** e *corsivo* si scrivono così. I file restano solo finché dura la riunione.": "Schreib an alle oder privat an eine Person (wähle bei „An:“ über der Nachricht), sende Dateien jeder Art mit 📎 und animierte GIFs. Enter sendet, Umschalt+Enter macht eine neue Zeile, **fett** und *kursiv* schreibt man so. Dateien gibt es nur, solange die Besprechung dauert.",
+  "↵ Invio": "↵ Enter",
+  "Maiusc + ↵ Invio": "Umschalt + ↵ Enter",
+  "Nella chat: manda il messaggio": "Im Chat: Nachricht senden",
+  "Nella chat: va a capo": "Im Chat: neue Zeile"
 }

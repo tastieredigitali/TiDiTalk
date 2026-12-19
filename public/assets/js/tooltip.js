@@ -124,7 +124,7 @@
   const TdtTour = {
     start(steps, { storageKey = 'tdt_tour_v1', force = false } = {}) {
       try { if (!force && localStorage.getItem(storageKey)) return; } catch { }
-      const list = steps.filter(s => { const el = document.querySelector(s.el); return el && !el.classList.contains('hidden') && el.offsetParent !== null; });
+      const list = steps.filter(s => { const el = document.querySelector(s.el); return el && !el.classList.contains('hidden') && el.getClientRects().length > 0; /* offsetParent è null anche per i tasti «fixed» (chat del telefono) */ });
       if (!list.length) return;
       let i = 0;
       const root = document.createElement('div');

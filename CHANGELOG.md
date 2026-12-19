@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.10.1
+
+The in-app help catches up with 1.10.0 and the language menu matches the app.
+
+### Changed
+- **Language menu**: with a mouse, clicking the language selector opens a menu
+  in the app's style (dark or light theme, language code, a tick on the chosen
+  one, arrows / Home / End / Enter / Esc) instead of the browser's native
+  dropdown, which on Windows came out grey with a white border. The `<select>`
+  stays underneath for keyboards and screen readers, and phones keep their own
+  native picker
+- **Quick guide** (the ? at the top, or More → *Quick control guide* on the
+  phone): the *Present* step also explains the ▾ for a video or audio from the
+  computer and a YouTube video watched together; a new *Chat* step explains
+  private messages, files, GIFs, Enter / Shift+Enter and Markdown, and that
+  files last only for the meeting. On the phone it points at the round chat
+  button
+- **Shortcuts** (Settings in the room → Shortcuts, and the README): Enter sends
+  a chat message, Shift+Enter starts a new line; the README also lists the
+  Markdown the chat understands
+- Translations in English, French and German for the new texts
+
+### Fixed
+- Typing a wrong *current password* when changing it logged you out: the server
+  answered 401, which the pages read as an expired session. It now answers 400
+  and you just see *Wrong current password*
+- The quick guide skipped any step pointing at a button fixed on screen (it
+  checked `offsetParent`, which is always empty for those): now it checks
+  whether the button is actually shown
+
+### Updating
+- Browser files, the translations and one line of `server/index.js` changed:
+  copy the patch and run `docker compose up -d --build` (translations and
+  server are inside the image), or let the nightly update do it
+
 ## 1.10.0
 
 The biggest update since 1.0: files, private messages, Markdown and GIFs in the
